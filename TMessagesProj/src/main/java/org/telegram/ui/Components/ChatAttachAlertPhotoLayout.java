@@ -2453,7 +2453,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         if (cameraView == null || cameraInitAnimation != null || parentAlert.isDismissed()) {
             return;
         }
-        cameraView.initTexture();
+        if (cameraView.isInited()) {
+            CameraController.getInstance().startPreview(cameraView.getCameraSessionObject());
+        } else {
+            cameraView.initTexture();
+        }
+        cameraView.setVisibility(View.VISIBLE);
         if (shouldLoadAllMedia()) {
             tooltipTextView.setVisibility(VISIBLE);
         } else {
@@ -2550,7 +2555,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         gridView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         gridView.invalidate();
 
-        if (!LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && cameraView != null && cameraView.isInited()) {
+        if (cameraView != null && cameraView.isInited()) {
             cameraView.showTexture(true, animated);
         }
     }
@@ -2580,8 +2585,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
         if (cameraView == null) {
-            final boolean lazy = !LiteMode.isEnabled(LiteMode.FLAGS_CHAT);
+            final boolean lazy = true;
             cameraView = new CameraViewInternal(getContext(), isCameraFrontfaceBeforeEnteringEditMode != null ? isCameraFrontfaceBeforeEnteringEditMode : parentAlert.openWithFrontFaceCamera, lazy);
+            cameraView.setVisibility(View.INVISIBLE);
             //if (lazy) {
             //    cameraView.setThumbDrawable(cameraViewItemDecoration.placeholderDrawable);
             //}
@@ -2915,7 +2921,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     if (cameraView != null) {
                         cameraView.setFpsLimit(30);
                         cameraView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                        cameraView.setVisibility(View.INVISIBLE);
                     }
+                    pauseCameraPreview();
                 }
             });
             animatorSet.start();
@@ -2943,7 +2951,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (cameraView != null) {
                 cameraView.setFpsLimit(30);
                 cameraView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+                cameraView.setVisibility(View.INVISIBLE);
             }
+            pauseCameraPreview();
             if (gridView != null) {
                 gridView.invalidate();
             }
@@ -2953,7 +2963,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
         gridView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
 
-        if (!LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && cameraView != null) {
+        if (cameraView != null) {
             cameraView.showTexture(false, animated);
         }
     }
@@ -3869,7 +3879,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public void onShown() {
         isHidden = false;
         if (cameraView != null) {
-            cameraView.setVisibility(VISIBLE);
+            cameraView.setVisibility(cameraOpened || cameraAnimationInProgress ? VISIBLE : INVISIBLE);
         }
         if (checkCameraWhenShown) {
             checkCameraWhenShown = false;
@@ -3885,9 +3895,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public void onHideShowProgress(float progress) {
         if (cameraView != null) {
             cameraView.setAlpha(progress);
-            if (progress != 0 && cameraView.getVisibility() != VISIBLE) {
+            if (progress != 0 && (cameraOpened || cameraAnimationInProgress) && cameraView.getVisibility() != VISIBLE) {
                 cameraView.setVisibility(VISIBLE);
-            } else if (progress == 0 && cameraView.getVisibility() != INVISIBLE) {
+            } else if ((progress == 0 || (!cameraOpened && !cameraAnimationInProgress)) && cameraView.getVisibility() != INVISIBLE) {
                 cameraView.setVisibility(INVISIBLE);
             }
         }
@@ -3928,7 +3938,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private void resumeCameraPreview() {
         try {
             checkCamera(false);
-            if (cameraView != null) {
+            if (cameraView != null && cameraOpened) {
                 CameraController.getInstance().startPreview(cameraView.getCameraSessionObject());
             }
         } catch (Exception e) {
@@ -4821,25 +4831,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             c.save();
             c.clipPath(clipPath);
 
-            if (placeholderDrawable != null && !(cameraView != null && cameraView.isInited() && !isHidden)) {
-                placeholderDrawable.setBounds(left, top, right, bottom);
-                placeholderDrawable.draw(c);
-            }
-
-            if (cameraView != null) {
-                cameraView.drawInDecoration = true;
-                c.save();
-                c.clipRect(left, top, right, bottom);
-                c.translate(left, top);
-                cameraView.draw(c);
-                c.restore();
-                cameraView.drawInDecoration = false;
-            }
+            c.drawColor(0xFF1A1D24);
 
             if (cameraDrawable != null) {
-                final int s = dp(24);
-                final int x = right - dp(7) - s;
-                final int y = top + dp(7);
+                final int s = dp(40);
+                final int x = (left + right - s) / 2;
+                final int y = (top + bottom - s) / 2;
                 cameraDrawable.setBounds(x, y, x + s, y + s);
                 cameraDrawable.draw(c);
             }
