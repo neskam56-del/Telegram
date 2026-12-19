@@ -89,6 +89,9 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SharedPrefsHelper;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.ui.ghost.design.GhostComponents;
+import org.telegram.ui.ghost.design.GhostIconView;
+import org.telegram.ui.ghost.design.GhostUI;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletActivity;
@@ -194,16 +197,37 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView usernameView;
     private View modAvatarFallbackView;
     private TextView modAvatarInitialView;
+    private View modTopCards;
     private final ModConfig.Listener modConfigListener = () -> {
         if (listView != null) {
             applyModGlass();
             applyModWallpaper();
+        }
+        if (modTopCards != null) {
+            modTopCards.invalidate();
         }
     };
     private TextView versionView;
     private LinearLayout modActions;
     private ModGlassBackground modGlass;
     private boolean modGlassActive;
+    private final Paint modFlatFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint modFlatBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final GhostComponents.GlassRenderer modGlassRenderer = (canvas, target, bounds, radiusDp, alpha) -> {
+        float radiusPx = dp(radiusDp);
+        if (modGlass != null && ModConfig.isGlassActive()) {
+            modGlass.draw(canvas, bounds, radiusPx, radiusPx, alpha, contentView, target);
+        } else {
+            modFlatFillPaint.setColor(0xF21D1E27);
+            modFlatFillPaint.setAlpha(Math.round(242 * alpha));
+            canvas.drawRoundRect(bounds, radiusPx, radiusPx, modFlatFillPaint);
+            modFlatBorderPaint.setStyle(Paint.Style.STROKE);
+            modFlatBorderPaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.7f)));
+            modFlatBorderPaint.setColor(GhostUI.GLASS_BORDER);
+            modFlatBorderPaint.setAlpha(Math.round(255 * alpha));
+            canvas.drawRoundRect(bounds, radiusPx, radiusPx, modFlatBorderPaint);
+        }
+    };
     private int recentCallsCount = -1;
     private boolean callsCountRequested;
     public boolean hasMainTabs;
@@ -747,6 +771,54 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         addModAction(context, ModGlassStyle.GLYPH_PLUS, getString(R.string.AddAccount), this::addModAccount, false);
         addModAction(context, ModGlassStyle.GLYPH_CAMERA, getString(R.string.AddPhoto), () -> avatarTouchView.performClick(), true);
         addModAction(context, ModGlassStyle.GLYPH_AT, getString(R.string.Username), () -> presentSettingFragment(new ChangeUsernameActivity()), true);
+
+        GhostIconView profileChevron = new GhostIconView(context, GhostIconView.Icon.CHEVRON, 0xFFB6B4C4);
+        profileRow.addView(profileChevron, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 8, 0, 0, 0));
+        profileRow.setClickable(true);
+        profileRow.setOnClickListener(v -> {
+            Bundle args = new Bundle();
+            args.putLong("user_id", getUserConfig().getClientUserId());
+            presentSettingFragment(new ProfileActivity(args));
+        });
+
+        modTopCards = buildModTopCards(context);
+        FrameLayout.LayoutParams modCardsLp = new FrameLayout.LayoutParams(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
+        modCardsLp.topMargin = dp(154);
+        topView.addView(modTopCards, modCardsLp);
+    }
+
+    private View buildModTopCards(Context context) {
+        LinearLayout cards = GhostUI.vertical(context);
+        cards.setPadding(dp(ModGlassStyle.SCREEN_H_PAD_DP), 0, dp(ModGlassStyle.SCREEN_H_PAD_DP), dp(8));
+
+        View hero = GhostComponents.hero(context, false, "Возможности и персонализация",
+                () -> presentSettingFragment(new org.telegram.ghostgram.ui.GhostgramSettingsActivity()));
+        cards.addView(hero, GhostUI.full());
+
+        LinearLayout tiles = GhostComponents.quickTiles(context,
+                GhostComponents.quickTile(context, modGlassRenderer, GhostIconView.Icon.PALETTE,
+                        "Оформление", "Темы и обои",
+                        () -> presentSettingFragment(new org.telegram.ghostgram.ui.ModSettingsActivity())),
+                GhostComponents.quickTile(context, modGlassRenderer, GhostIconView.Icon.LOCK,
+                        "Приватность", "Настройки клиента",
+                        () -> presentSettingFragment(org.telegram.ghostgram.ui.GhostgramSettingsActivity.newInstance(
+                                org.telegram.ghostgram.ui.GhostgramSettingsActivity.CATEGORY_PRIVACY))));
+        cards.addView(tiles, GhostUI.full(context, 12));
+        return cards;
+    }
+
+    private void addModSection(ArrayList<UItem> items, String title) {
+        Context context = getContext();
+        if (context == null) {
+            return;
+        }
+        TextView label = GhostUI.text(context, title, 12, 0xFFADA8C4, true);
+        label.setLetterSpacing(0.035f);
+        label.setPadding(dp(ModGlassStyle.SCREEN_H_PAD_DP + 12), dp(20),
+                dp(ModGlassStyle.SCREEN_H_PAD_DP), dp(8));
+        label.setGravity(Gravity.BOTTOM | Gravity.START);
+        items.add(UItem.asCustomShadow(label, 48));
     }
     public void setInfo() {
         setInfo(getUserConfig().getCurrentUser());
@@ -1044,7 +1116,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        items.add(UItem.asCustomShadow(topView, 158));
+        items.add(UItem.asCustomShadow(topView, 424));
+
+        // Ghost UI 2.0: Избранное и группы настроек.
+        items.add(SettingCell.Factory.of(102, 0, 0, R.drawable.msg_saved, "Избранное"));
+        items.add(SettingCell.Factory.of(103, 0, 0, R.drawable.msg_calls, "Недавние звонки", null, recentCallsCount < 0 ? null : LocaleController.formatNumber(recentCallsCount, ',')));
+        items.add(SettingCell.Factory.of(8, 0, 0, R.drawable.settings_devices, "Устройства"));
+        items.add(SettingCell.Factory.of(7, 0, 0, R.drawable.settings_folders, "Папки с чатами"));
+        items.add(UItem.asShadow(null));
+
+        addModSection(items, "ОСНОВНЫЕ");
+        items.add(SettingCell.Factory.of(104, 0, 0, -ModGlassStyle.GLYPH_LIQUID_GLASS, "Liquid Glass", "Стеклянные панели и размытие"));
+        items.add(SettingCell.Factory.of(5, 0, 0, R.drawable.settings_sounds, "Уведомления и звуки"));
+        items.add(SettingCell.Factory.of(1, 0, 0, R.drawable.settings_account, getString(R.string.SettingsAccount)));
+        items.add(SettingCell.Factory.of(2, 0, 0, R.drawable.settings_chat, getString(R.string.SettingsChat)));
+        items.add(SettingCell.Factory.of(3, 0, 0, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity)));
+        items.add(SettingCell.Factory.of(6, 0, 0, R.drawable.settings_data, getString(R.string.SettingsData)));
+        items.add(SettingCell.Factory.of(9, 0, 0, R.drawable.settings_power, getString(R.string.SettingsPowerSaving)));
+        items.add(SettingCell.Factory.of(10, 0, 0, R.drawable.settings_language, getString(R.string.SettingsLanguage), null, LocaleController.getCurrentLanguageName()));
+        items.add(UItem.asShadow(null));
 
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -1104,7 +1194,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         if (accountNumbers.size() > 0) {
-            items.add(UItem.asHeader(getString(R.string.SettingsAccounts)));
+            addModSection(items, getString(R.string.SettingsAccounts));
             for (int i = 0; i < accountNumbers.size(); ++i) {
                 items.add(AccountCell.Factory.of(i, accountNumbers.get(i)));
             }
@@ -1118,27 +1208,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        boolean modOn = GhostConfig.ghostModeEnabled || GhostConfig.antiDeleteEnabled || ModConfig.glassEnabled;
-        items.add(SettingCell.Factory.of(101, ModGlassStyle.TILE_MY_PROFILE, ModGlassStyle.TILE_MY_PROFILE, R.drawable.settings_account, "Мой профиль"));
-        items.add(SettingCell.Factory.of(100, ModGlassStyle.TILE_MOD_SETTINGS, ModGlassStyle.TILE_MOD_SETTINGS, -ModGlassStyle.GLYPH_GHOST, "Настройки мода", null, modOn ? "Вкл" : null));
-        items.add(UItem.asShadow(null));
-
-        items.add(SettingCell.Factory.of(102, ModGlassStyle.TILE_SAVED_MESSAGES, ModGlassStyle.TILE_SAVED_MESSAGES, R.drawable.msg_saved, "Избранное"));
-        items.add(SettingCell.Factory.of(103, ModGlassStyle.TILE_RECENT_CALLS, ModGlassStyle.TILE_RECENT_CALLS, R.drawable.msg_calls, "Недавние звонки", null, recentCallsCount < 0 ? null : LocaleController.formatNumber(recentCallsCount, ',')));
-        items.add(SettingCell.Factory.of(8, ModGlassStyle.TILE_DEVICES, ModGlassStyle.TILE_DEVICES, R.drawable.settings_devices, "Устройства"));
-        items.add(SettingCell.Factory.of(7, ModGlassStyle.TILE_FOLDERS, ModGlassStyle.TILE_FOLDERS, R.drawable.settings_folders, "Папки с чатами"));
-        items.add(UItem.asShadow(null));
-
-        items.add(SettingCell.Factory.of(104, ModGlassStyle.TILE_LIQUID_GLASS, ModGlassStyle.TILE_LIQUID_GLASS, -ModGlassStyle.GLYPH_LIQUID_GLASS, "Liquid Glass", "Стеклянные панели и размытие"));
-        items.add(SettingCell.Factory.of(5, ModGlassStyle.TILE_NOTIFICATIONS, ModGlassStyle.TILE_NOTIFICATIONS, R.drawable.settings_sounds, "Уведомления и звуки"));
-        items.add(SettingCell.Factory.of(1, ModGlassStyle.TILE_DEVICES, ModGlassStyle.TILE_DEVICES, R.drawable.settings_account, getString(R.string.SettingsAccount)));
-        items.add(SettingCell.Factory.of(2, ModGlassStyle.TILE_CHAT_SETTINGS, ModGlassStyle.TILE_CHAT_SETTINGS, R.drawable.settings_chat, getString(R.string.SettingsChat)));
-        items.add(SettingCell.Factory.of(3, ModGlassStyle.TILE_PRIVACY, ModGlassStyle.TILE_PRIVACY, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity)));
-        items.add(SettingCell.Factory.of(6, ModGlassStyle.TILE_DATA, ModGlassStyle.TILE_DATA, R.drawable.settings_data, getString(R.string.SettingsData)));
-        items.add(SettingCell.Factory.of(9, ModGlassStyle.TILE_LITE_MODE, ModGlassStyle.TILE_LITE_MODE, R.drawable.settings_power, getString(R.string.SettingsPowerSaving)));
-        items.add(SettingCell.Factory.of(10, ModGlassStyle.TILE_LANGUAGE, ModGlassStyle.TILE_LANGUAGE, R.drawable.settings_language, getString(R.string.SettingsLanguage), null, LocaleController.getCurrentLanguageName()));
-        items.add(SettingCell.Factory.of(99, ModGlassStyle.TILE_MOD_SETTINGS, ModGlassStyle.TILE_MOD_SETTINGS, R.drawable.msg_secret, "Ghostgram Settings"));
-        items.add(UItem.asShadow(null));
         if (!walletAbove && getMessagesController().config.walletAvailable.get()) {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
             items.add(SettingCell.Factory.of(25, 0, 0, Theme.isCurrentThemeDark() ? R.drawable.settings_wallet_dark : R.drawable.settings_wallet, TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020), null, wallet.getBalance() > 0 ? GramWallet.formatGrams(wallet.getBalance()) : null));
@@ -1169,7 +1238,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (items.get(items.size() - 1).viewType != UniversalAdapter.VIEW_TYPE_SHADOW)
             items.add(UItem.asShadow(null));
 
-        items.add(UItem.asHeader(getString(R.string.SettingsHelp)));
+        addModSection(items, getString(R.string.SettingsHelp));
         items.add(SettingCell.Factory.of(17, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_ask, getString(R.string.AskAQuestion)));
         items.add(SettingCell.Factory.of(18, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.TelegramFAQ)));
         items.add(SettingCell.Factory.of(23, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, getString(R.string.TelegramFeatures)));
@@ -1177,7 +1246,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         if (SharedSettings.experimentalSettingsAllowed.get()) {
             items.add(UItem.asShadow(null));
-            items.add(UItem.asHeader(getString(R.string.SettingsExperimental)));
+            addModSection(items, getString(R.string.SettingsExperimental));
             items.add(SettingCell.Factory.of(24, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.RoundVideoSettings)));
             items.add(SettingCell.Factory.of(26, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.AudioRecorderSettings)));
             items.add(SettingCell.Factory.of(27, 0xFF3D8BEB, 0xFF2A6FD9, 0, getString(R.string.HeaderSettings)));
@@ -1185,7 +1254,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asShadow(null));
-            items.add(UItem.asHeader(getString(R.string.SettingsDebug)));
+            addModSection(items, getString(R.string.SettingsDebug));
             items.add(SettingCell.Factory.of(20, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLogs)));
             items.add(SettingCell.Factory.of(21, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.DebugSendLastLogs)));
             items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs)));
@@ -1872,14 +1941,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             titleView.setTranslationX(icon == 0 ? dp(2) : 0);
             subtitleView.setTranslationX(icon == 0 ? dp(2) : 0);
 
-            iconBackground.setColor(iconColorTop, iconColorBottom);
+            if (glassStyle) {
+                iconBackground.setColor(GhostUI.ICON_BACKGROUND, GhostUI.ICON_BACKGROUND);
+            } else {
+                iconBackground.setColor(iconColorTop, iconColorBottom);
+            }
             if (icon < 0) {
                 iconView.clearColorFilter();
-                iconView.setImageDrawable(ModGlassStyle.createGlyphDrawable(-icon, ModGlassStyle.ICON_GLYPH_SIZE_DP, 0xFFFFFFFF));
+                iconView.setImageDrawable(ModGlassStyle.createGlyphDrawable(-icon,
+                        ModGlassStyle.ICON_GLYPH_SIZE_DP, glassStyle ? GhostUI.ICON : 0xFFFFFFFF));
             } else {
                 iconView.setImageResource(icon);
                 if (glassStyle) {
-                    iconView.setColorFilter(0xFFFFFFFF);
+                    iconView.setColorFilter(GhostUI.ICON);
                 } else {
                     iconView.clearColorFilter();
                 }

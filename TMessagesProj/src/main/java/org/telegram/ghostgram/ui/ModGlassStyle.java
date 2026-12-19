@@ -83,7 +83,7 @@ public final class ModGlassStyle {
 
     // ==================== 3. Cards & Rows ====================
 
-    public static final float CARD_RADIUS_DP = 22f;
+    public static final float CARD_RADIUS_DP = 24f;
     public static final int CARD_BOTTOM_MARGIN_DP = 10;
 
     // Glass style (Liquid Glass ON)
@@ -93,7 +93,7 @@ public final class ModGlassStyle {
     public static final float GLASS_SATURATION = 1.5f;
     public static final float GLASS_BORDER_WIDTH_DP = 0.5f;
     /** White 20% alpha. */
-    public static final int GLASS_BORDER_COLOR = 0x33FFFFFF;
+    public static final int GLASS_BORDER_COLOR = 0x18FFFFFF;
     public static final float GLASS_TOP_HIGHLIGHT_HEIGHT_DP = 1f;
     /** White 12% alpha. */
     public static final int GLASS_TOP_HIGHLIGHT_COLOR = 0x1FFFFFFF;
@@ -104,27 +104,27 @@ public final class ModGlassStyle {
     public static final int FLAT_BORDER_COLOR = 0xFF232834;
 
     // Rows
-    public static final int ROW_HEIGHT_DP = 52;
-    public static final int ROW_TALL_HEIGHT_DP = 64;
-    public static final int ROW_H_PAD_DP = 16;
-    public static final int ROW_GAP_DP = 14;
-    public static final float ROW_TITLE_SP = 15f;
-    public static final int ROW_TITLE_COLOR = 0xFFFFFFFF;
+    public static final int ROW_HEIGHT_DP = 57;
+    public static final int ROW_TALL_HEIGHT_DP = 68;
+    public static final int ROW_H_PAD_DP = 15;
+    public static final int ROW_GAP_DP = 12;
+    public static final float ROW_TITLE_SP = 15.5f;
+    public static final int ROW_TITLE_COLOR = 0xFFF5F4FA;
     public static final float ROW_SUBTITLE_SP = 12f;
-    public static final int ROW_SUBTITLE_COLOR = 0xFFAAB1C0;
-    public static final float ROW_VALUE_SP = 13f;
-    public static final int ROW_VALUE_COLOR = 0xFFAAB1C0;
+    public static final int ROW_SUBTITLE_COLOR = 0xFFA9AAB9;
+    public static final float ROW_VALUE_SP = 12.5f;
+    public static final int ROW_VALUE_COLOR = 0xFFA9AAB9;
     public static final float ROW_DIVIDER_HEIGHT_DP = 0.5f;
     /** White 10% alpha. */
-    public static final int ROW_DIVIDER_COLOR = 0x1AFFFFFF;
+    public static final int ROW_DIVIDER_COLOR = 0x12FFFFFF;
 
     // Icon tiles & chevrons
-    public static final int ICON_TILE_SIZE_DP = 30;
-    public static final float ICON_TILE_RADIUS_DP = 9f;
-    public static final int ICON_GLYPH_SIZE_DP = 18;
-    public static final int CHEVRON_SIZE_DP = 18;
+    public static final int ICON_TILE_SIZE_DP = 32;
+    public static final float ICON_TILE_RADIUS_DP = 10f;
+    public static final int ICON_GLYPH_SIZE_DP = 19;
+    public static final int CHEVRON_SIZE_DP = 15;
     /** White 40% alpha. */
-    public static final int CHEVRON_COLOR = 0x66FFFFFF;
+    public static final int CHEVRON_COLOR = 0xFF9699AB;
 
     // Tile palette (Card 1, Card 2, Card 3 + standard Telegram rows)
     public static final int TILE_MY_PROFILE = 0xFF3B82F6;
@@ -150,35 +150,35 @@ public final class ModGlassStyle {
 
     // Switch
     public static final int SWITCH_WIDTH_DP = 46;
-    public static final int SWITCH_HEIGHT_DP = 28;
-    public static final float SWITCH_RADIUS_DP = 14f;
+    public static final int SWITCH_HEIGHT_DP = 27;
+    public static final float SWITCH_RADIUS_DP = 13.5f;
     /** White 20% alpha. */
-    public static final int SWITCH_OFF_COLOR = 0x33FFFFFF;
-    public static final int SWITCH_ON_COLOR = 0xFF34C47A;
-    public static final int SWITCH_THUMB_SIZE_DP = 22;
+    public static final int SWITCH_OFF_COLOR = 0x38A0A3B2;
+    public static final int SWITCH_ON_COLOR = 0xFFA493FF;
+    public static final int SWITCH_THUMB_SIZE_DP = 21;
     public static final int SWITCH_THUMB_INSET_DP = 3;
     public static final int SWITCH_THUMB_COLOR = 0xFFFFFFFF;
-    public static final long SWITCH_ANIM_DURATION_MS = 200L;
+    public static final long SWITCH_ANIM_DURATION_MS = 220L;
 
     // ==================== 4. Bottom Bar ====================
 
-    public static final int BAR_LEFT_MARGIN_DP = 14;
-    public static final int BAR_RIGHT_MARGIN_DP = 78;
+    public static final int BAR_LEFT_MARGIN_DP = 15;
+    public static final int BAR_RIGHT_MARGIN_DP = 15;
     public static final int BAR_BOTTOM_MARGIN_DP = 14;
-    public static final int BAR_HEIGHT_DP = 62;
-    public static final float BAR_RADIUS_DP = 31f;
+    public static final int BAR_HEIGHT_DP = 68;
+    public static final float BAR_RADIUS_DP = 34f;
     public static final int BAR_PADDING_DP = 6;
 
-    public static final int TAB_ICON_SIZE_DP = 21;
+    public static final int TAB_ICON_SIZE_DP = 23;
     public static final float TAB_LABEL_SP = 10.5f;
     public static final float TAB_ACTIVE_RADIUS_DP = 25f;
     /** White 16% alpha. */
-    public static final int TAB_GLASS_ACTIVE_BG = 0x29FFFFFF;
-    public static final int TAB_GLASS_ACTIVE_FG = 0xFFFFFFFF;
+    public static final int TAB_GLASS_ACTIVE_BG = 0x29A493FF;
+    public static final int TAB_GLASS_ACTIVE_FG = 0xFFC2B5FF;
     /** White 65% alpha. */
-    public static final int TAB_INACTIVE_FG = 0xA6FFFFFF;
+    public static final int TAB_INACTIVE_FG = 0xFFB6B4C4;
     public static final int TAB_FLAT_ACTIVE_BG = 0xFF1F2738;
-    public static final int TAB_FLAT_ACTIVE_FG = 0xFF5EB0FF;
+    public static final int TAB_FLAT_ACTIVE_FG = 0xFFA493FF;
 
     public static final int BADGE_BG_COLOR = 0xFFFF5A5F;
     public static final float BADGE_TEXT_SP = 9.5f;

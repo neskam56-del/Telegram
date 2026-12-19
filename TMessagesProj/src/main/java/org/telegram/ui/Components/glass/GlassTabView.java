@@ -173,8 +173,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (selectedFactor > 0 && !skipDrawSelector) {
             final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
 
-            paintCounterBackground.setColor(Theme.multAlpha(modGlass ? Color.WHITE : colorSelected,
-                    (modGlass ? 0.18f : 0.09f) * alpha));
+            if (modGlass) {
+                paintCounterBackground.setColor(Theme.multAlpha(ModGlassStyle.TAB_GLASS_ACTIVE_BG, alpha));
+            } else {
+                paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
+            }
             tmpRectF.set(0, 0, viewWidth, getHeight());
             final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
             final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
@@ -184,7 +187,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             if (modGlass) {
                 modSelectorBorder.setStyle(Paint.Style.STROKE);
                 modSelectorBorder.setStrokeWidth(dpf2(0.5f));
-                modSelectorBorder.setColor(Theme.multAlpha(0x66FFFFFF, alpha));
+                modSelectorBorder.setColor(Theme.multAlpha(0x55B6A5FF, alpha));
                 tmpRectF.inset(dpf2(0.5f), dpf2(0.5f));
                 canvas.drawRoundRect(tmpRectF, r, r, modSelectorBorder);
             }

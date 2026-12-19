@@ -62,6 +62,7 @@ public class GhostConfig {
     public static double fakeLongitude = 37.6173;           // Долгота по умолчанию
 
     public static int voiceChangerPreset = 0;               // Изменитель голоса: 0-Off, 1-Bass, 2-High, 3-Robot, 4-Echo, 5-Whisper
+    public static boolean ghostUiAnimations = true;         // Анимации интерфейса Ghost UI 2.0
 
     // ===== OTA-обновления (полный APK) =====
     public static final String DEFAULT_UPDATE_URL = "https://fgram-updates.neskam56.workers.dev/update.json";
@@ -116,6 +117,7 @@ public class GhostConfig {
         fakeLatitude = Double.longBitsToDouble(prefs.getLong("fake_latitude", Double.doubleToLongBits(55.7558)));
         fakeLongitude = Double.longBitsToDouble(prefs.getLong("fake_longitude", Double.doubleToLongBits(37.6173)));
         voiceChangerPreset = prefs.getInt("voice_changer_preset", 0);
+        ghostUiAnimations = prefs.getBoolean("ghost_ui_animations", true);
         customPhoneEnabled = prefs.getBoolean("custom_phone_enabled", false);
         customPhone = prefs.getString("custom_phone", "");
 
@@ -163,6 +165,7 @@ public class GhostConfig {
         editor.putLong("fake_latitude", Double.doubleToLongBits(fakeLatitude));
         editor.putLong("fake_longitude", Double.doubleToLongBits(fakeLongitude));
         editor.putInt("voice_changer_preset", voiceChangerPreset);
+        editor.putBoolean("ghost_ui_animations", ghostUiAnimations);
         editor.putBoolean("custom_phone_enabled", customPhoneEnabled);
         editor.putString("custom_phone", customPhone);
 

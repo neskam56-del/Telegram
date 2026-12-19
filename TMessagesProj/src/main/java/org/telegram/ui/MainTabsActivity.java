@@ -448,9 +448,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     modPanelBounds.set(tabsView.getLeft(), tabsView.getTop(), tabsView.getRight(), tabsView.getBottom());
                     modTabsGlass.draw(canvas, modPanelBounds, pillR, pillR, tabsView.getAlpha(), contentView);
 
-                    float searchR = dp(ModGlassStyle.SEARCH_BTN_SIZE_DP * 0.5f);
-                    modPanelBounds.set(modSearchButton.getLeft(), modSearchButton.getTop(), modSearchButton.getRight(), modSearchButton.getBottom());
-                    modTabsGlass.draw(canvas, modPanelBounds, searchR, searchR, modSearchButton.getAlpha(), contentView);
+                    if (modSearchButton.getVisibility() == View.VISIBLE) {
+                        float searchR = dp(ModGlassStyle.SEARCH_BTN_SIZE_DP * 0.5f);
+                        modPanelBounds.set(modSearchButton.getLeft(), modSearchButton.getTop(), modSearchButton.getRight(), modSearchButton.getBottom());
+                        modTabsGlass.draw(canvas, modPanelBounds, searchR, searchR, modSearchButton.getAlpha(), contentView);
+                    }
                 }
                 super.dispatchDraw(canvas);
             }
@@ -510,7 +512,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkUi_callTabVisible(false, false);
         tabsView.setBackground(null);
         tabsView.setModStyle(true, active);
-        modSearchButton.setVisibility(View.VISIBLE);
+        modSearchButton.setVisibility(View.GONE);
         modSearchButton.clearColorFilter();
         for (GlassTabView tab : tabs) tab.setModStyle(true, active);
         if (modTabsGlass != null) modTabsGlass.invalidate();

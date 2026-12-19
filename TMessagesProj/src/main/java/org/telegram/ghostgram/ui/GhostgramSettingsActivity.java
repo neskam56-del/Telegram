@@ -1,280 +1,613 @@
 package org.telegram.ghostgram.ui;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
-import androidx.recyclerview.widget.DefaultItemAnimator;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
+import androidx.annotation.NonNull;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.ghostgram.GhostConfig;
+import org.telegram.ghostgram.ModConfig;
+import org.telegram.ghostgram.ModWallpaperManager;
+import org.telegram.ghostgram.update.GhostUpdateManager;
 import org.telegram.ghostgram.voice.VoiceChangerDSP;
-import org.telegram.ui.ActionBar.AlertDialog;
-import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.ShadowSectionCell;
-import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.ghost.design.GhostComponents;
+import org.telegram.ui.ghost.design.GhostGlassManager;
+import org.telegram.ui.ghost.design.GhostIconView;
+import org.telegram.ui.ghost.design.GhostSwitch;
+import org.telegram.ui.ghost.design.GhostUI;
+import org.telegram.ui.ghost.design.GhostVersion;
+
+import static org.telegram.ui.ghost.design.GhostUI.dp;
+import static org.telegram.ui.ghost.design.GhostUI.full;
 
 /**
- * GhostgramSettingsActivity — современный экран настроек Ghostgram.
- * Полностью интегрирован в дизайн-систему Telegram с поддержкой всех тем.
+ * Ghostgram Settings — нативный экран Ghost UI 2.0.
+ * Сохраняет все существующие настройки и ключи SharedPreferences, разделяя их по категориям.
  */
 public class GhostgramSettingsActivity extends BaseFragment {
 
-    private ListAdapter listAdapter;
-    private RecyclerListView listView;
+    public static final String ARG_CATEGORY = "ghost_category";
+    public static final String CATEGORY_GHOST = "ghost";
+    public static final String CATEGORY_PRIVACY = "privacy";
+    public static final String CATEGORY_MESSAGES = "messages";
+    public static final String CATEGORY_VOICE = "voice";
+    public static final String CATEGORY_PROFILE = "profile";
+    public static final String CATEGORY_ANIMATIONS = "animations";
+    public static final String CATEGORY_PERFORMANCE = "performance";
+    public static final String CATEGORY_ADVANCED = "advanced";
+    public static final String CATEGORY_ABOUT = "about";
 
-    // Секция: Ghost Mode
-    private int ghostHeaderRow;
-    private int ghostModeMasterRow;
-    private int showGhostButtonRow;
-    private int hideReadRow;
-    private int hideTypingRow;
-    private int hideOnlineRow;
-    private int ghostSectionShadowRow;
+    private String category;
+    private FrameLayout root;
+    private LinearLayout content;
+    private ScrollView scrollView;
+    private LinearLayout toolbar;
+    private GhostGlassManager glassManager;
+    private int insetTop;
+    private int insetBottom;
+    private boolean firstResume = true;
 
-    // Секция: Anti-Delete
-    private int antiDeleteHeaderRow;
-    private int antiDeleteRow;
-    private int antiDeleteShadowRow;
+    private final ModConfig.Listener modConfigListener = () -> {
+        if (glassManager != null) {
+            glassManager.invalidate();
+        }
+        if (root != null) {
+            root.invalidate();
+        }
+    };
 
-    // Секция: Безопасность и экран
-    private int extraHeaderRow;
-    private int allowScreenshotsRow;
-    private int bypassForwardsRow;
-    private int force120HzRow;
-    private int forwardNoAuthorRow;
-    private int hidePhoneNumberRow;
-    private int customPhoneRow;
-    private int customPhoneValueRow;
-    private int extraShadowRow;
-    private int checkUpdatesRow;
-    private int updateWifiOnlyRow;
+    public GhostgramSettingsActivity() {
+        this(null);
+    }
 
-    // Секция: Изменитель голоса
-    private int voiceHeaderRow;
-    private int voicePresetRow;
-    private int voiceShadowRow;
+    public GhostgramSettingsActivity(String category) {
+        super();
+        this.category = category;
+    }
 
-    // Секция: Подмена устройства
-    private int deviceHeaderRow;
-    private int deviceSpoofRow;
-    private int devicePresetRow;
-    private int deviceShadowRow;
-
-    // Секция: Геолокация
-    private int locationHeaderRow;
-    private int fakeLocationRow;
-    private int locationShadowRow;
-
-    // Секция: Кастомизация
-    private int customHeaderRow;
-    private int localProfileRow;
-    private int showProfileIdRow;
-    private int compactDialogsRow;
-    private int hideRecommendationsRow;
-    private int customShadowRow;
-
-    private int rowCount;
-
-    private static final int TYPE_HEADER = 0;
-    private static final int TYPE_CHECK = 1;
-    private static final int TYPE_SHADOW = 2;
-    private static final int TYPE_SETTINGS = 3;
+    public static GhostgramSettingsActivity newInstance(String category) {
+        GhostgramSettingsActivity fragment = new GhostgramSettingsActivity();
+        android.os.Bundle args = new android.os.Bundle();
+        if (category != null) {
+            args.putString(ARG_CATEGORY, category);
+        }
+        fragment.arguments = args;
+        return fragment;
+    }
 
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
-        updateRows();
+        if (arguments != null) {
+            category = arguments.getString(ARG_CATEGORY, category);
+        }
         return true;
     }
 
-    private void updateRows() {
-        rowCount = 0;
-
-        // Ghost Mode
-        ghostHeaderRow = rowCount++;
-        ghostModeMasterRow = rowCount++;
-        showGhostButtonRow = rowCount++;
-        hideReadRow = rowCount++;
-        hideTypingRow = rowCount++;
-        hideOnlineRow = rowCount++;
-        ghostSectionShadowRow = rowCount++;
-
-        // Anti-Delete
-        antiDeleteHeaderRow = rowCount++;
-        antiDeleteRow = rowCount++;
-        antiDeleteShadowRow = rowCount++;
-
-        // Extra
-        extraHeaderRow = rowCount++;
-        allowScreenshotsRow = rowCount++;
-        bypassForwardsRow = rowCount++;
-        force120HzRow = rowCount++;
-        forwardNoAuthorRow = rowCount++;
-        hidePhoneNumberRow = rowCount++;
-        customPhoneRow = rowCount++;
-        customPhoneValueRow = rowCount++;
-        checkUpdatesRow = rowCount++;
-        updateWifiOnlyRow = rowCount++;
-        extraShadowRow = rowCount++;
-
-        // Voice changer
-        voiceHeaderRow = rowCount++;
-        voicePresetRow = rowCount++;
-        voiceShadowRow = rowCount++;
-
-        // Device spoofing
-        deviceHeaderRow = rowCount++;
-        deviceSpoofRow = rowCount++;
-        devicePresetRow = rowCount++;
-        deviceShadowRow = rowCount++;
-
-        // Fake location
-        locationHeaderRow = rowCount++;
-        fakeLocationRow = rowCount++;
-        locationShadowRow = rowCount++;
-
-        // Customization
-        customHeaderRow = rowCount++;
-        localProfileRow = rowCount++;
-        showProfileIdRow = rowCount++;
-        compactDialogsRow = rowCount++;
-        hideRecommendationsRow = rowCount++;
-        customShadowRow = rowCount++;
+    private String getTitleText() {
+        if (category == null) {
+            return "Ghostgram";
+        }
+        switch (category) {
+            case CATEGORY_GHOST:
+                return "Режим призрака";
+            case CATEGORY_PRIVACY:
+                return "Приватность";
+            case CATEGORY_MESSAGES:
+                return "Сообщения";
+            case CATEGORY_VOICE:
+                return "Настройки голоса";
+            case CATEGORY_PROFILE:
+                return "Профиль";
+            case CATEGORY_ANIMATIONS:
+                return "Анимации";
+            case CATEGORY_PERFORMANCE:
+                return "Производительность";
+            case CATEGORY_ADVANCED:
+                return "Дополнительно";
+            case CATEGORY_ABOUT:
+                return "О приложении";
+            default:
+                return "Ghostgram";
+        }
     }
 
     @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle("Ghostgram Settings");
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                }
-            }
+        ModConfig.addListener(modConfigListener);
+        actionBar.setAddToContainer(false);
+        actionBar.setVisibility(View.GONE);
+
+        root = new FrameLayout(context);
+        root.setBackground(ModWallpaperManager.createDrawable(true));
+        glassManager = new GhostGlassManager(root);
+
+        scrollView = new ScrollView(context);
+        scrollView.setFillViewport(true);
+        scrollView.setVerticalScrollBarEnabled(false);
+        scrollView.setClipToPadding(false);
+        scrollView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
+        content = GhostUI.vertical(context);
+        scrollView.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        root.addView(scrollView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        toolbar = GhostComponents.toolbar(context, getTitleText(), this::finishFragment, this::showSearchDialog);
+        root.addView(toolbar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+        ));
+
+        insetTop = AndroidUtilities.statusBarHeight;
+        insetBottom = AndroidUtilities.navigationBarHeight;
+        applyInsets();
+        buildContent(context);
+
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(insets, false);
+            insetTop = systemInsets.top;
+            insetBottom = systemInsets.bottom;
+            applyInsets();
+            return WindowInsetsCompat.CONSUMED;
         });
-
-        fragmentView = new FrameLayout(context);
-        FrameLayout frameLayout = (FrameLayout) fragmentView;
-        frameLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
-
-        listView = new RecyclerListView(context);
-        listView.setVerticalScrollBarEnabled(false);
-        listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
-
-        DefaultItemAnimator animator = new DefaultItemAnimator();
-        animator.setDurations(200);
-        listView.setItemAnimator(animator);
-
-        listView.setAdapter(listAdapter = new ListAdapter(context));
-
-        listView.setOnItemClickListener((view, position, x, y) -> {
-            if (position == localProfileRow) {
-                presentFragment(new LocalProfileActivity(currentAccount, getUserConfig().getClientUserId()));
-                return;
-            } else if (position == voicePresetRow) {
-                showVoicePresetDialog();
-                return;
-            } else if (position == devicePresetRow) {
-                showDevicePresetDialog();
-                return;
-            } else if (position == customPhoneValueRow) {
-                showCustomPhoneDialog();
-                return;
-            } else if (position == checkUpdatesRow) {
-                org.telegram.ghostgram.update.GhostUpdateManager.check(true, getParentActivity(), true);
-                return;
-            }
-            if (!(view instanceof TextCheckCell)) return;
-            TextCheckCell cell = (TextCheckCell) view;
-
-            if (position == ghostModeMasterRow) {
-                GhostConfig.ghostModeEnabled = !GhostConfig.ghostModeEnabled;
-                cell.setChecked(GhostConfig.ghostModeEnabled);
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
-            } else if (position == showGhostButtonRow) {
-                GhostConfig.showGhostButton = !GhostConfig.showGhostButton;
-                cell.setChecked(GhostConfig.showGhostButton);
-                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
-            } else if (position == hideReadRow) {
-                GhostConfig.hideReadReceipts = !GhostConfig.hideReadReceipts;
-                cell.setChecked(GhostConfig.hideReadReceipts);
-            } else if (position == hideTypingRow) {
-                GhostConfig.hideTypingStatus = !GhostConfig.hideTypingStatus;
-                cell.setChecked(GhostConfig.hideTypingStatus);
-            } else if (position == hideOnlineRow) {
-                GhostConfig.hideOnlineStatus = !GhostConfig.hideOnlineStatus;
-                cell.setChecked(GhostConfig.hideOnlineStatus);
-            } else if (position == antiDeleteRow) {
-                GhostConfig.antiDeleteEnabled = !GhostConfig.antiDeleteEnabled;
-                cell.setChecked(GhostConfig.antiDeleteEnabled);
-            } else if (position == allowScreenshotsRow) {
-                GhostConfig.allowScreenshots = !GhostConfig.allowScreenshots;
-                cell.setChecked(GhostConfig.allowScreenshots);
-            } else if (position == bypassForwardsRow) {
-                GhostConfig.bypassNoForwards = !GhostConfig.bypassNoForwards;
-                cell.setChecked(GhostConfig.bypassNoForwards);
-            } else if (position == force120HzRow) {
-                GhostConfig.force120Hz = !GhostConfig.force120Hz;
-                cell.setChecked(GhostConfig.force120Hz);
-                if (GhostConfig.force120Hz && getParentActivity() != null) {
-                    Display120HzFix.applyHighRefreshRate(getParentActivity());
-                }
-            } else if (position == forwardNoAuthorRow) {
-                GhostConfig.forwardNoAuthorEnabled = !GhostConfig.forwardNoAuthorEnabled;
-                cell.setChecked(GhostConfig.forwardNoAuthorEnabled);
-            } else if (position == hidePhoneNumberRow) {
-                GhostConfig.hidePhoneNumber = !GhostConfig.hidePhoneNumber;
-                cell.setChecked(GhostConfig.hidePhoneNumber);
-            } else if (position == customPhoneRow) {
-                GhostConfig.customPhoneEnabled = !GhostConfig.customPhoneEnabled;
-                cell.setChecked(GhostConfig.customPhoneEnabled);
-            } else if (position == deviceSpoofRow) {
-                GhostConfig.deviceSpoofEnabled = !GhostConfig.deviceSpoofEnabled;
-                cell.setChecked(GhostConfig.deviceSpoofEnabled);
-            } else if (position == fakeLocationRow) {
-                GhostConfig.fakeLocationEnabled = !GhostConfig.fakeLocationEnabled;
-                cell.setChecked(GhostConfig.fakeLocationEnabled);
-            } else if (position == showProfileIdRow) {
-                GhostConfig.showProfileId = !GhostConfig.showProfileId;
-                cell.setChecked(GhostConfig.showProfileId);
-            } else if (position == compactDialogsRow) {
-                GhostConfig.compactDialogs = !GhostConfig.compactDialogs;
-                cell.setChecked(GhostConfig.compactDialogs);
-            } else if (position == hideRecommendationsRow) {
-                GhostConfig.hideChannelRecommendations = !GhostConfig.hideChannelRecommendations;
-                cell.setChecked(GhostConfig.hideChannelRecommendations);
-            } else if (position == updateWifiOnlyRow) {
-                GhostConfig.updateWifiOnly = !GhostConfig.updateWifiOnly;
-                cell.setChecked(GhostConfig.updateWifiOnly);
-            }
-            GhostConfig.saveConfig();
-        });
-
-        frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        return fragmentView;
+        return fragmentView = root;
     }
 
-    private void showVoicePresetDialog() {
-        if (getParentActivity() == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle("Изменитель голоса");
-        builder.setItems(VoiceChangerDSP.PRESET_NAMES, (dialog, which) -> {
-            VoiceChangerDSP.setPreset(which);
-            if (listAdapter != null) listAdapter.notifyItemChanged(voicePresetRow);
+    private void applyInsets() {
+        if (toolbar != null) {
+            toolbar.setPadding(dp(getContext(), 14), insetTop + dp(getContext(), 6),
+                    dp(getContext(), 14), dp(getContext(), 8));
+        }
+        if (content != null) {
+            content.setPadding(dp(getContext(), 14), insetTop + dp(getContext(), 78),
+                    dp(getContext(), 14), insetBottom + dp(getContext(), 36));
+        }
+    }
+
+    private void rebuildContent() {
+        if (content == null || getContext() == null) {
+            return;
+        }
+        int scrollY = scrollView != null ? scrollView.getScrollY() : 0;
+        buildContent(getContext());
+        if (scrollView != null) {
+            scrollView.post(() -> scrollView.scrollTo(0, scrollY));
+        }
+    }
+
+    private void buildContent(Context context) {
+        content.removeAllViews();
+        if (category == null) {
+            buildRoot(context);
+        } else {
+            buildCategory(context, category);
+        }
+    }
+
+    private void buildRoot(Context context) {
+        content.addView(GhostComponents.hero(context, true, GhostVersion.getFullVersion(context),
+                this::checkUpdates), full());
+
+        LinearLayout tiles = GhostComponents.quickTiles(context,
+                GhostComponents.quickTile(context, glassManager, GhostIconView.Icon.PALETTE,
+                        "Оформление", "Цвета и обои", () -> presentFragment(new ModSettingsActivity())),
+                GhostComponents.quickTile(context, glassManager, GhostIconView.Icon.GLASS,
+                        "Liquid Glass", "Стекло и эффекты", () -> presentFragment(new ModSettingsActivity())));
+        content.addView(tiles, full(context, 12));
+
+        content.addView(GhostComponents.sectionCompact(context, "ВОЗМОЖНОСТИ"), full());
+        LinearLayout features = GhostComponents.group(context, glassManager);
+        addRow(features, context, GhostIconView.Icon.GHOST, "Режим призрака", null, null,
+                () -> openCategory(CATEGORY_GHOST));
+        addRow(features, context, GhostIconView.Icon.LOCK, "Приватность", null, null,
+                () -> openCategory(CATEGORY_PRIVACY));
+        addRow(features, context, GhostIconView.Icon.MESSAGE, "Сообщения", null, null,
+                () -> openCategory(CATEGORY_MESSAGES));
+        addRow(features, context, GhostIconView.Icon.MIC,
+                "Настройки голоса", null, getVoicePresetName(),
+                () -> openCategory(CATEGORY_VOICE));
+        addRow(features, context, GhostIconView.Icon.USER, "Профиль", null, null,
+                () -> openCategory(CATEGORY_PROFILE));
+        addRow(features, context, GhostIconView.Icon.SPARKLES, "Анимации", null, null,
+                () -> openCategory(CATEGORY_ANIMATIONS));
+        addRow(features, context, GhostIconView.Icon.ZAP, "Производительность", null, null,
+                () -> openCategory(CATEGORY_PERFORMANCE));
+        content.addView(features, full());
+
+        content.addView(GhostComponents.sectionCompact(context, "ИНТЕРФЕЙС"), full());
+        LinearLayout uiGroup = GhostComponents.group(context, glassManager);
+        addSwitch(uiGroup, context, GhostIconView.Icon.CHAT, "Компактный список",
+                "Уменьшенная высота диалогов", GhostConfig.compactDialogs, checked -> {
+                    GhostConfig.compactDialogs = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(uiGroup, context, GhostIconView.Icon.ONLINE, "Индикатор онлайн",
+                "Показывать ваш статус онлайн", !GhostConfig.hideOnlineStatus, checked -> {
+                    GhostConfig.hideOnlineStatus = !checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(uiGroup, context, GhostIconView.Icon.SPARKLES, "Анимации",
+                "Плавные переходы Ghost UI", GhostConfig.ghostUiAnimations, checked -> {
+                    GhostConfig.ghostUiAnimations = checked;
+                    GhostConfig.saveConfig();
+                });
+        content.addView(uiGroup, full());
+
+        content.addView(GhostComponents.sectionCompact(context, "ПРИЛОЖЕНИЕ"), full());
+        LinearLayout appGroup = GhostComponents.group(context, glassManager);
+        addRow(appGroup, context, GhostIconView.Icon.DOWNLOAD, "Обновления",
+                null, GhostVersion.getName(context), this::checkUpdates);
+        addSwitch(appGroup, context, GhostIconView.Icon.WIFI, "Только по Wi-Fi", null,
+                GhostConfig.updateWifiOnly, checked -> {
+                    GhostConfig.updateWifiOnly = checked;
+                    GhostConfig.saveConfig();
+                });
+        addRow(appGroup, context, GhostIconView.Icon.SETTINGS, "Дополнительно", null, null,
+                () -> openCategory(CATEGORY_ADVANCED));
+        addRow(appGroup, context, GhostIconView.Icon.INFO, "О приложении", null, null,
+                () -> openCategory(CATEGORY_ABOUT));
+        content.addView(appGroup, full());
+        content.addView(GhostUI.space(context, 20));
+    }
+
+    private void buildCategory(Context context, String cat) {
+        switch (cat) {
+            case CATEGORY_GHOST:
+                buildGhostCategory(context);
+                break;
+            case CATEGORY_PRIVACY:
+                buildPrivacyCategory(context);
+                break;
+            case CATEGORY_MESSAGES:
+                buildMessagesCategory(context);
+                break;
+            case CATEGORY_VOICE:
+                buildVoiceCategory(context);
+                break;
+            case CATEGORY_PROFILE:
+                buildProfileCategory(context);
+                break;
+            case CATEGORY_ANIMATIONS:
+                buildAnimationsCategory(context);
+                break;
+            case CATEGORY_PERFORMANCE:
+                buildPerformanceCategory(context);
+                break;
+            case CATEGORY_ADVANCED:
+                buildAdvancedCategory(context);
+                break;
+            case CATEGORY_ABOUT:
+                buildAboutCategory(context);
+                break;
+            default:
+                buildRoot(context);
+                break;
+        }
+        content.addView(GhostUI.space(context, 20));
+    }
+
+    private LinearLayout newCategoryGroup(Context context, String sectionTitle) {
+        content.addView(GhostComponents.sectionCompact(context, sectionTitle), full());
+        LinearLayout group = GhostComponents.group(context, glassManager);
+        content.addView(group, full());
+        return group;
+    }
+
+    private void buildGhostCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "РЕЖИМ ПРИЗРАКА");
+        addSwitch(group, context, GhostIconView.Icon.GHOST, "Мастер Ghost Mode",
+                "Скрытный режим во всех чатах", GhostConfig.ghostModeEnabled, checked -> {
+                    GhostConfig.ghostModeEnabled = checked;
+                    GhostConfig.saveConfig();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
+                });
+        addSwitch(group, context, GhostIconView.Icon.GHOST, "Кнопка быстрого режима в чатах",
+                "Значок призрака в верхней панели", GhostConfig.showGhostButton, checked -> {
+                    GhostConfig.showGhostButton = checked;
+                    GhostConfig.saveConfig();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
+                });
+        addSwitch(group, context, GhostIconView.Icon.CHECK, "Не отправлять прочтение",
+                "Без синих галочек", GhostConfig.hideReadReceipts, checked -> {
+                    GhostConfig.hideReadReceipts = checked;
+                    GhostConfig.saveConfig();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
+                });
+        addSwitch(group, context, GhostIconView.Icon.MESSAGE, "Скрывать «печатает...»",
+                "И запись голосового", GhostConfig.hideTypingStatus, checked -> {
+                    GhostConfig.hideTypingStatus = checked;
+                    GhostConfig.saveConfig();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
+                });
+        addSwitch(group, context, GhostIconView.Icon.MIC, "Скрывать запись голоса",
+                "Не показывать «записывает голосовое...»", GhostConfig.hideRecordingStatus, checked -> {
+                    GhostConfig.hideRecordingStatus = checked;
+                    GhostConfig.saveConfig();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostModeChanged);
+                });
+
+        LinearLayout anti = newCategoryGroup(context, "АНТИ-УДАЛЕНИЕ");
+        addSwitch(anti, context, GhostIconView.Icon.STORAGE,
+                "Сохранять удалённые сообщения", "Помечать удалённые сообщения",
+                GhostConfig.antiDeleteEnabled, checked -> {
+                    GhostConfig.antiDeleteEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(anti, context, GhostIconView.Icon.CHECK, "Значок удалённого сообщения",
+                "Показывать иконку у удалённых сообщений", GhostConfig.antiDeleteShowIcon, checked -> {
+                    GhostConfig.antiDeleteShowIcon = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(anti, context, GhostIconView.Icon.SPARKLES, "История редактирований",
+                "Сохранять предыдущие версии сообщений", GhostConfig.antiEditEnabled, checked -> {
+                    GhostConfig.antiEditEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildPrivacyCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "ПРИВАТНОСТЬ");
+        addSwitch(group, context, GhostIconView.Icon.LOCK, "Разрешить скриншоты",
+                "Обход FLAG_SECURE в секретных чатах", GhostConfig.allowScreenshots, checked -> {
+                    GhostConfig.allowScreenshots = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(group, context, GhostIconView.Icon.USER, "Скрыть номер телефона",
+                "Маскировать телефон в профиле и настройках", GhostConfig.hidePhoneNumber, checked -> {
+                    GhostConfig.hidePhoneNumber = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(group, context, GhostIconView.Icon.PHONE, "Показывать свой номер",
+                "Визуально подменяет номер (на сервере не меняется)", GhostConfig.customPhoneEnabled, checked -> {
+                    GhostConfig.customPhoneEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
+        addRow(group, context, GhostIconView.Icon.PHONE, "Свой номер телефона",
+                TextUtils.isEmpty(GhostConfig.customPhone) ? "Не задан" : GhostConfig.customPhone,
+                this::showCustomPhoneDialog);
+        addSwitch(group, context, GhostIconView.Icon.MONITOR, "Подмена геолокации",
+                "Подставлять фейковые координаты при отправке локации", GhostConfig.fakeLocationEnabled, checked -> {
+                    GhostConfig.fakeLocationEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildMessagesCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "СООБЩЕНИЯ");
+        addSwitch(group, context, GhostIconView.Icon.MESSAGE, "Пересылка из защищённых чатов",
+                "Обход noforwards: отправка копией", GhostConfig.bypassNoForwards, checked -> {
+                    GhostConfig.bypassNoForwards = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(group, context, GhostIconView.Icon.USER, "Пересылка без имени",
+                "Пункт «Без имени» в меню сообщений", GhostConfig.forwardNoAuthorEnabled, checked -> {
+                    GhostConfig.forwardNoAuthorEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
+        addSwitch(group, context, GhostIconView.Icon.CHAT, "Скрыть рекомендации каналов",
+                "Убирает блок рекомендованных каналов", GhostConfig.hideChannelRecommendations, checked -> {
+                    GhostConfig.hideChannelRecommendations = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildVoiceCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "ГОЛОСОВОЙ ЭФФЕКТ");
+        for (int i = 0; i < VoiceChangerDSP.PRESET_NAMES.length; i++) {
+            final int preset = i;
+            addRow(group, context, GhostIconView.Icon.MIC, VoiceChangerDSP.PRESET_NAMES[i],
+                    i == 0 ? "Без изменения голоса" : "Эффект для звонков и голосовых",
+                    GhostConfig.voiceChangerPreset == i ? "Выбран" : null, () -> {
+                        VoiceChangerDSP.setPreset(preset);
+                        rebuildContent();
+                    });
+        }
+    }
+
+    private void buildProfileCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "ПРОФИЛЬ");
+        addRow(group, context, GhostIconView.Icon.SPARKLES, "Локальные подарки и NFT usernames",
+                "Только у вас", () -> presentFragment(new LocalProfileActivity(currentAccount,
+                        getUserConfig().getClientUserId())));
+        addSwitch(group, context, GhostIconView.Icon.USER, "Показывать ID в профиле",
+                "Отображать Telegram ID в чужих профилях, группах и каналах",
+                GhostConfig.showProfileId, checked -> {
+                    GhostConfig.showProfileId = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildAnimationsCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "АНИМАЦИИ");
+        addSwitch(group, context, GhostIconView.Icon.SPARKLES, "Анимации интерфейса",
+                "Плавные переходы, нажатия и переключатели Ghost UI",
+                GhostConfig.ghostUiAnimations, checked -> {
+                    GhostConfig.ghostUiAnimations = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildPerformanceCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "ПРОИЗВОДИТЕЛЬНОСТЬ");
+        addSwitch(group, context, GhostIconView.Icon.ZAP, "Принудительно 120 Гц",
+                "Максимальная плавность на дисплее", GhostConfig.force120Hz, checked -> {
+                    GhostConfig.force120Hz = checked;
+                    GhostConfig.saveConfig();
+                    if (checked && getParentActivity() != null) {
+                        Display120HzFix.applyHighRefreshRate(getParentActivity());
+                    }
+                });
+        addSwitch(group, context, GhostIconView.Icon.GLASS, "Отключить размытие",
+                "Не использовать blur в Liquid Glass", GhostConfig.disableBlur, checked -> {
+                    GhostConfig.disableBlur = checked;
+                    GhostConfig.saveConfig();
+                    if (glassManager != null) glassManager.invalidate();
+                });
+        addSwitch(group, context, GhostIconView.Icon.MONITOR, "Отключить Stories",
+                "Скрыть истории в интерфейсе", GhostConfig.disableStories, checked -> {
+                    GhostConfig.disableStories = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildAdvancedCategory(Context context) {
+        LinearLayout group = newCategoryGroup(context, "ДОПОЛНИТЕЛЬНО");
+        addSwitch(group, context, GhostIconView.Icon.MONITOR, "Подмена устройства",
+                "Применяется при следующем подключении (перезапустите приложение)",
+                GhostConfig.deviceSpoofEnabled, checked -> {
+                    GhostConfig.deviceSpoofEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
+        int idx = GhostConfig.deviceSpoofIndex;
+        String presetName = idx >= 0 && idx < GhostConfig.DEVICE_PRESETS.length
+                ? GhostConfig.DEVICE_PRESETS[idx][0] : "";
+        addRow(group, context, GhostIconView.Icon.SETTINGS, "Пресет устройства", presetName,
+                this::showDevicePresetDialog);
+        addSwitch(group, context, GhostIconView.Icon.DOWNLOAD, "Сохранять ограниченный контент",
+                "Разрешить сохранение медиа с ограничениями", GhostConfig.allowSaveMedia, checked -> {
+                    GhostConfig.allowSaveMedia = checked;
+                    GhostConfig.saveConfig();
+                });
+    }
+
+    private void buildAboutCategory(Context context) {
+        content.addView(GhostComponents.hero(context, true, GhostVersion.getFullVersion(context),
+                this::checkUpdates), full());
+        content.addView(GhostUI.space(context, 12));
+        LinearLayout group = GhostComponents.group(context, glassManager);
+        content.addView(group, full());
+        addRow(group, context, GhostIconView.Icon.INFO, "Версия приложения",
+                GhostVersion.getName(context), null, null);
+        addRow(group, context, GhostIconView.Icon.SETTINGS, "Код сборки",
+                String.valueOf(GhostVersion.getCode(context)), null, null);
+        addRow(group, context, GhostIconView.Icon.DOWNLOAD, "Проверить обновления",
+                null, this::checkUpdates);
+        TextView note = GhostUI.text(context,
+                "Ghostgram — модифицированный Telegram для Android. Все существующие настройки и ключи сохранены.",
+                13, GhostUI.SECONDARY, false);
+        note.setLineSpacing(dp(context, 2), 1f);
+        note.setPadding(0, dp(context, 12), 0, 0);
+        content.addView(note, full());
+    }
+
+    private String getVoicePresetName() {
+        int p = GhostConfig.voiceChangerPreset;
+        return p >= 0 && p < VoiceChangerDSP.PRESET_NAMES.length ? VoiceChangerDSP.PRESET_NAMES[p] : "";
+    }
+
+    private GhostComponents.SettingRow addRow(LinearLayout parent, Context context,
+                                              GhostIconView.Icon icon, String title, String subtitle,
+                                              Runnable action) {
+        return addRow(parent, context, icon, title, subtitle, null, action);
+    }
+
+    private GhostComponents.SettingRow addRow(LinearLayout parent, Context context,
+                                              GhostIconView.Icon icon, String title, String subtitle,
+                                              String value, Runnable action) {
+        GhostComponents.divider(parent);
+        GhostComponents.SettingRow row = GhostComponents.row(context, icon, title, subtitle, value, action);
+        parent.addView(row, full());
+        return row;
+    }
+
+    private void addSwitch(LinearLayout parent, Context context, GhostIconView.Icon icon,
+                           String title, String subtitle, boolean checked,
+                           GhostSwitch.OnChangedListener listener) {
+        GhostComponents.divider(parent);
+        GhostComponents.SettingRow row = GhostComponents.switchRow(context, icon, title, subtitle, checked, listener);
+        parent.addView(row, full());
+    }
+
+    private void openCategory(String cat) {
+        presentFragment(newInstance(cat));
+    }
+
+    private void checkUpdates() {
+        GhostUpdateManager.check(true, getParentActivity(), true);
+    }
+
+    private void showSearchDialog() {
+        final Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        final String[] titles = new String[]{
+                "Режим призрака", "Приватность", "Сообщения", "Настройки голоса",
+                "Профиль", "Анимации", "Производительность", "Дополнительно",
+                "О приложении", "Оформление и обои", "Liquid Glass", "Проверить обновления"
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle("Поиск по настройкам");
+        builder.setItems(titles, (dialog, which) -> {
+            switch (which) {
+                case 0:
+                    openCategory(CATEGORY_GHOST);
+                    break;
+                case 1:
+                    openCategory(CATEGORY_PRIVACY);
+                    break;
+                case 2:
+                    openCategory(CATEGORY_MESSAGES);
+                    break;
+                case 3:
+                    openCategory(CATEGORY_VOICE);
+                    break;
+                case 4:
+                    openCategory(CATEGORY_PROFILE);
+                    break;
+                case 5:
+                    openCategory(CATEGORY_ANIMATIONS);
+                    break;
+                case 6:
+                    openCategory(CATEGORY_PERFORMANCE);
+                    break;
+                case 7:
+                    openCategory(CATEGORY_ADVANCED);
+                    break;
+                case 8:
+                    openCategory(CATEGORY_ABOUT);
+                    break;
+                case 9:
+                case 10:
+                    presentFragment(new ModSettingsActivity());
+                    break;
+                case 11:
+                    checkUpdates();
+                    break;
+                default:
+                    break;
+            }
         });
         builder.setNegativeButton("Отмена", null);
         showDialog(builder.create());
@@ -282,17 +615,17 @@ public class GhostgramSettingsActivity extends BaseFragment {
 
     private void showCustomPhoneDialog() {
         if (getParentActivity() == null) return;
-        android.widget.EditText editText = new android.widget.EditText(getParentActivity());
+        final EditText editText = new EditText(getParentActivity());
         editText.setSingleLine(true);
-        editText.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        editText.setInputType(InputType.TYPE_CLASS_PHONE);
         editText.setHint("+7 999 123 45 67");
         editText.setText(GhostConfig.customPhone);
         editText.setSelection(editText.getText().length());
         editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
         FrameLayout container = new FrameLayout(getParentActivity());
-        int pad = org.telegram.messenger.AndroidUtilities.dp(24);
-        container.setPadding(pad, org.telegram.messenger.AndroidUtilities.dp(8), pad, 0);
+        int pad = AndroidUtilities.dp(24);
+        container.setPadding(pad, AndroidUtilities.dp(8), pad, 0);
         container.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
@@ -301,7 +634,7 @@ public class GhostgramSettingsActivity extends BaseFragment {
         builder.setPositiveButton("Сохранить", (dialog, which) -> {
             GhostConfig.customPhone = editText.getText().toString().trim();
             GhostConfig.saveConfig();
-            if (listAdapter != null) listAdapter.notifyItemChanged(customPhoneValueRow);
+            rebuildContent();
         });
         builder.setNegativeButton("Отмена", null);
         showDialog(builder.create());
@@ -309,7 +642,7 @@ public class GhostgramSettingsActivity extends BaseFragment {
 
     private void showDevicePresetDialog() {
         if (getParentActivity() == null) return;
-        String[] names = new String[GhostConfig.DEVICE_PRESETS.length];
+        final String[] names = new String[GhostConfig.DEVICE_PRESETS.length];
         for (int i = 0; i < names.length; i++) {
             names[i] = GhostConfig.DEVICE_PRESETS[i][0];
         }
@@ -318,7 +651,7 @@ public class GhostgramSettingsActivity extends BaseFragment {
         builder.setItems(names, (dialog, which) -> {
             GhostConfig.deviceSpoofIndex = which;
             GhostConfig.saveConfig();
-            if (listAdapter != null) listAdapter.notifyItemChanged(devicePresetRow);
+            rebuildContent();
         });
         builder.setNegativeButton("Отмена", null);
         showDialog(builder.create());
@@ -327,250 +660,36 @@ public class GhostgramSettingsActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (listAdapter != null) {
-            listAdapter.notifyDataSetChanged();
+        if (listResumedOnce) {
+            rebuildContent();
+        } else {
+            listResumedOnce = true;
         }
     }
+    private boolean listResumedOnce;
 
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
-        private final Context mContext;
-
-        public ListAdapter(Context context) {
-            mContext = context;
+    @Override
+    public void onFragmentDestroy() {
+        ModConfig.removeListener(modConfigListener);
+        if (glassManager != null) {
+            glassManager.release();
+            glassManager = null;
         }
+        super.onFragmentDestroy();
+    }
 
-        @Override
-        public int getItemCount() {
-            return rowCount;
-        }
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
 
-        @Override
-        public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            int position = holder.getAdapterPosition();
-            return position == localProfileRow || position == ghostModeMasterRow || position == showGhostButtonRow ||
-                   position == hideReadRow || position == hideTypingRow || position == hideOnlineRow ||
-                   position == antiDeleteRow || position == allowScreenshotsRow || position == bypassForwardsRow ||
-                   position == force120HzRow || position == forwardNoAuthorRow || position == hidePhoneNumberRow ||
-                   position == customPhoneRow || position == customPhoneValueRow ||
-                   position == voicePresetRow || position == deviceSpoofRow || position == devicePresetRow ||
-                   position == fakeLocationRow || position == showProfileIdRow || position == compactDialogsRow || position == hideRecommendationsRow ||
-                   position == checkUpdatesRow || position == updateWifiOnlyRow;
-        }
+    @Override
+    public boolean drawEdgeNavigationBar() {
+        return false;
+    }
 
-        @Override
-        public int getItemViewType(int position) {
-            if (position == ghostHeaderRow || position == antiDeleteHeaderRow || position == extraHeaderRow ||
-                    position == voiceHeaderRow || position == deviceHeaderRow ||
-                    position == locationHeaderRow || position == customHeaderRow) {
-                return TYPE_HEADER;
-            } else if (position == ghostSectionShadowRow || position == antiDeleteShadowRow || position == extraShadowRow ||
-                    position == voiceShadowRow || position == deviceShadowRow ||
-                    position == locationShadowRow || position == customShadowRow) {
-                return TYPE_SHADOW;
-            } else if (position == localProfileRow || position == voicePresetRow || position == devicePresetRow || position == customPhoneValueRow || position == checkUpdatesRow) {
-                return TYPE_SETTINGS;
-            }
-            return TYPE_CHECK;
-        }
-
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case TYPE_HEADER:
-                    view = new HeaderCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-                case TYPE_SHADOW:
-                    view = new ShadowSectionCell(mContext);
-                    break;
-                case TYPE_SETTINGS:
-                    view = new TextSettingsCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-                case TYPE_CHECK:
-                default:
-                    view = new TextCheckCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-            }
-            return new RecyclerListView.Holder(view);
-        }
-
-        @Override
-        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-            switch (holder.getItemViewType()) {
-                case TYPE_HEADER: {
-                    HeaderCell cell = (HeaderCell) holder.itemView;
-                    if (position == ghostHeaderRow) {
-                        cell.setText("👻 Режим Призрака (Ghost Mode)");
-                    } else if (position == antiDeleteHeaderRow) {
-                        cell.setText("🗑️ Анти-Удаление");
-                    } else if (position == extraHeaderRow) {
-                        cell.setText("⚡ Приватность и экран");
-                    } else if (position == voiceHeaderRow) {
-                        cell.setText("🎙 Изменитель голоса");
-                    } else if (position == deviceHeaderRow) {
-                        cell.setText("📱 Подмена устройства");
-                    } else if (position == locationHeaderRow) {
-                        cell.setText("📍 Геолокация");
-                    } else if (position == customHeaderRow) {
-                        cell.setText("🎨 Кастомизация");
-                    }
-                    break;
-                }
-                case TYPE_SETTINGS: {
-                    TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == localProfileRow) {
-                        cell.setTextAndValue("Локальные подарки и NFT usernames", "Только у вас", true);
-                    } else if (position == voicePresetRow) {
-                        int p = GhostConfig.voiceChangerPreset;
-                        String name = p >= 0 && p < VoiceChangerDSP.PRESET_NAMES.length ? VoiceChangerDSP.PRESET_NAMES[p] : "";
-                        cell.setTextAndValue("Пресет голоса", name, false);
-                    } else if (position == customPhoneValueRow) {
-                        String v = GhostConfig.customPhone;
-                        cell.setTextAndValue("Свой номер", android.text.TextUtils.isEmpty(v) ? "Не задан" : v, false);
-                    } else if (position == devicePresetRow) {
-                        int i = GhostConfig.deviceSpoofIndex;
-                        String name = i >= 0 && i < GhostConfig.DEVICE_PRESETS.length ? GhostConfig.DEVICE_PRESETS[i][0] : "";
-                        cell.setTextAndValue("Пресет устройства", name, false);
-                    } else if (position == checkUpdatesRow) {
-                        cell.setTextAndValue("Проверить обновления", "v" + org.telegram.ghostgram.update.GhostUpdateManager.installedVersionName() + " (" + org.telegram.ghostgram.update.GhostUpdateManager.installedVersionCode() + ")", true);
-                    }
-                    break;
-                }
-                case TYPE_CHECK: {
-                    TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    if (position == ghostModeMasterRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Мастер Ghost Mode",
-                            "Скрытный режим во всех чатах",
-                            GhostConfig.ghostModeEnabled,
-                            true,
-                            true
-                        );
-                    } else if (position == showGhostButtonRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Кнопка быстрого режима в чатах",
-                            "Отображать значок призрака в верхней панели",
-                            GhostConfig.showGhostButton,
-                            true,
-                            true
-                        );
-                    } else if (position == hideReadRow) {
-                        cell.setTextAndCheck("Не отправлять прочтение (без синих галочек)", GhostConfig.hideReadReceipts, true);
-                    } else if (position == hideTypingRow) {
-                        cell.setTextAndCheck("Скрывать 'печатает...' и запись аудио", GhostConfig.hideTypingStatus, true);
-                    } else if (position == hideOnlineRow) {
-                        cell.setTextAndCheck("Скрывать онлайн-статус (всегда оффлайн)", GhostConfig.hideOnlineStatus, false);
-                    } else if (position == antiDeleteRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Сохранять удалённые сообщения",
-                            "Помечает удалённые сообщения значком 🗑️",
-                            GhostConfig.antiDeleteEnabled,
-                            true,
-                            false
-                        );
-                    } else if (position == allowScreenshotsRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Разрешить скриншоты",
-                            "Обход FLAG_SECURE в секретных чатах",
-                            GhostConfig.allowScreenshots,
-                            true,
-                            true
-                        );
-} else if (position == bypassForwardsRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Пересылка из защищённых чатов",
-                            "Обход noforwards: отправка копией",
-                            GhostConfig.bypassNoForwards,
-                            true,
-                            true
-                        );
-                    } else if (position == force120HzRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Принудительно 120 Гц",
-                            "Максимальная плавность на дисплее",
-                            GhostConfig.force120Hz,
-                            true,
-                            true
-                        );
-                    } else if (position == forwardNoAuthorRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Пересылка без имени",
-                            "Пункт 'Без имени' в меню сообщений (drop_author)",
-                            GhostConfig.forwardNoAuthorEnabled,
-                            true,
-                            true
-                        );
-                    } else if (position == hidePhoneNumberRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Скрыть номер телефона",
-                            "Маскировать телефон в профиле и настройках (+* *** *** ** **)",
-                            GhostConfig.hidePhoneNumber,
-                            true,
-                            true
-                        );
-                    } else if (position == customPhoneRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Показывать свой номер",
-                            "Визуально подменяет номер в профиле и настройках (на сервере не меняется)",
-                            GhostConfig.customPhoneEnabled,
-                            true,
-                            true
-                        );
-                    } else if (position == deviceSpoofRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Подмена устройства",
-                            "Применяется при следующем подключении (перезапустите приложение)",
-                            GhostConfig.deviceSpoofEnabled,
-                            true,
-                            true
-                        );
-                    } else if (position == fakeLocationRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Подмена геолокации",
-                            "Подставлять фейковые координаты при отправке локации",
-                            GhostConfig.fakeLocationEnabled,
-                            true,
-                            false
-                        );
-                    } else if (position == showProfileIdRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Показывать ID в профиле",
-                            "Отображать Telegram ID в чужих профилях, группах и каналах",
-                            GhostConfig.showProfileId,
-                            true,
-                            true
-                        );
-                    } else if (position == compactDialogsRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Компактный список чатов",
-                            "Уменьшенные строки диалогов",
-                            GhostConfig.compactDialogs,
-                            true,
-                            true
-                        );
-                    } else if (position == hideRecommendationsRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Скрыть рекомендации каналов",
-                            "Убирает блок рекомендованных каналов",
-                            GhostConfig.hideChannelRecommendations,
-                            true,
-                            false
-                        );
-                    } else if (position == updateWifiOnlyRow) {
-                        cell.setTextAndValueAndCheck(
-                            "Обновления только по Wi-Fi",
-                            "Не скачивать APK по мобильной сети",
-                            GhostConfig.updateWifiOnly,
-                            true,
-                            true
-                        );
-                    }
-                    break;
-                }
-            }
-        }
+    @Override
+    public boolean isLightStatusBar() {
+        return false;
     }
 }

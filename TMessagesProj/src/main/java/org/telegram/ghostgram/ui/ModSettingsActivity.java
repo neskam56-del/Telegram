@@ -9,21 +9,25 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.DefaultItemAnimator;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.ghostgram.ModConfig;
 import org.telegram.ghostgram.ModWallpaperManager;
+import org.telegram.ghostgram.ui.ModGlassStyle;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
@@ -32,212 +36,267 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.HeaderCell;
-import org.telegram.ui.Cells.ShadowSectionCell;
-import org.telegram.ui.Cells.TextCheckCell;
-import org.telegram.ui.Cells.TextColorCell;
-import org.telegram.ui.Cells.TextInfoPrivacyCell;
-import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ColorPicker;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.RecyclerListView;
-import org.telegram.ui.Components.SeekBarView;
+import org.telegram.ui.ghost.design.GhostComponents;
+import org.telegram.ui.ghost.design.GhostGlassManager;
+import org.telegram.ui.ghost.design.GhostIconView;
+import org.telegram.ui.ghost.design.GhostSliderRow;
+import org.telegram.ui.ghost.design.GhostSwitch;
+import org.telegram.ui.ghost.design.GhostUI;
+
+import static org.telegram.ui.ghost.design.GhostUI.dp;
+import static org.telegram.ui.ghost.design.GhostUI.full;
 
 /**
- * Экран «Настройки мода»: Liquid Glass, раздел «Обои» (выбор источника, цвета,
- * загрузка картинки из галереи, ползунки затемнения и размытия) и автоотключение.
+ * Настройки мода в стиле Ghost UI 2.0: Liquid Glass, обои (источник, цвета, картинка,
+ * затемнение, размытие) и автоотключение. Все существующие ключи SharedPreferences сохранены.
  */
 public class ModSettingsActivity extends BaseFragment implements ModConfig.Listener {
 
     private static final int REQUEST_PICK_WALLPAPER = 941;
 
-    private ListAdapter listAdapter;
-    private RecyclerListView listView;
-    private WallpaperPreviewCell activePreviewCell;
-
-    // Секция: Liquid Glass
-    private int glassHeaderRow;
-    private int glassSwitchRow;
-    private int glassBlurRow;
-    private int glassOpacityRow;
-    private int glassInfoRow;
-
-    // Секция: Обои
-    private int wpHeaderRow;
-    private int wpPreviewRow;
-    private int wpModeRow;
-    private int wpColor1Row;
-    private int wpColor2Row;
-    private int wpPickImageRow;
-    private int wpResetImageRow;
-    private int wpDimRow;
-    private int wpBlurRow;
-    private int wpInfoRow;
-
-    // Секция: автоотключение
-    private int autoHeaderRow;
-    private int autoBatteryRow;
-    private int autoLowEndRow;
-    private int autoShadowRow;
-
-    private int rowCount;
-
-    private static final int TYPE_HEADER = 0;
-    private static final int TYPE_CHECK = 1;
-    private static final int TYPE_SHADOW = 2;
-    private static final int TYPE_SLIDER = 3;
-    private static final int TYPE_INFO = 4;
-    private static final int TYPE_SETTINGS = 5;
-    private static final int TYPE_COLOR = 6;
-    private static final int TYPE_WP_PREVIEW = 7;
+    private FrameLayout root;
+    private ScrollView scrollView;
+    private LinearLayout content;
+    private LinearLayout toolbar;
+    private GhostGlassManager glassManager;
+    private WallpaperPreviewView previewView;
+    private int insetTop;
+    private int insetBottom;
+    private boolean firstResume = true;
 
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
         ModConfig.addListener(this);
-        updateRows();
         return true;
     }
 
     @Override
     public void onFragmentDestroy() {
         ModConfig.removeListener(this);
-        activePreviewCell = null;
+        if (glassManager != null) {
+            glassManager.release();
+            glassManager = null;
+        }
         super.onFragmentDestroy();
     }
 
     @Override
     public void onModConfigChanged() {
-        if (activePreviewCell != null) {
-            activePreviewCell.invalidate();
+        if (previewView != null) {
+            previewView.invalidate();
         }
-    }
-
-    private void resetRowIds() {
-        glassHeaderRow = -1;
-        glassSwitchRow = -1;
-        glassBlurRow = -1;
-        glassOpacityRow = -1;
-        glassInfoRow = -1;
-
-        wpHeaderRow = -1;
-        wpPreviewRow = -1;
-        wpModeRow = -1;
-        wpColor1Row = -1;
-        wpColor2Row = -1;
-        wpPickImageRow = -1;
-        wpResetImageRow = -1;
-        wpDimRow = -1;
-        wpBlurRow = -1;
-        wpInfoRow = -1;
-
-        autoHeaderRow = -1;
-        autoBatteryRow = -1;
-        autoLowEndRow = -1;
-        autoShadowRow = -1;
-    }
-
-    private void updateRows() {
-        resetRowIds();
-        rowCount = 0;
-
-        glassHeaderRow = rowCount++;
-        glassSwitchRow = rowCount++;
-        glassBlurRow = rowCount++;
-        glassOpacityRow = rowCount++;
-        glassInfoRow = rowCount++;
-
-        wpHeaderRow = rowCount++;
-        wpPreviewRow = rowCount++;
-        wpModeRow = rowCount++;
-        if (ModConfig.wallpaperMode == ModConfig.WP_COLOR) {
-            wpColor1Row = rowCount++;
-        } else if (ModConfig.wallpaperMode == ModConfig.WP_GRADIENT) {
-            wpColor1Row = rowCount++;
-            wpColor2Row = rowCount++;
-        } else if (ModConfig.wallpaperMode == ModConfig.WP_IMAGE) {
-            wpPickImageRow = rowCount++;
-            if (ModWallpaperManager.hasWallpaperImage()) {
-                wpResetImageRow = rowCount++;
-            }
+        if (glassManager != null) {
+            glassManager.invalidate();
         }
-        wpDimRow = rowCount++;
-        wpBlurRow = rowCount++;
-        wpInfoRow = rowCount++;
-
-        autoHeaderRow = rowCount++;
-        autoBatteryRow = rowCount++;
-        autoLowEndRow = rowCount++;
-        autoShadowRow = rowCount++;
+        if (root != null) {
+            root.invalidate();
+        }
     }
 
     @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle("Настройки мода");
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                }
-            }
+        actionBar.setAddToContainer(false);
+        actionBar.setVisibility(View.GONE);
+        ModConfig.addListener(this);
+
+        root = new FrameLayout(context);
+        root.setBackground(ModWallpaperManager.createDrawable(true));
+        glassManager = new GhostGlassManager(root);
+
+        scrollView = new ScrollView(context);
+        scrollView.setFillViewport(true);
+        scrollView.setVerticalScrollBarEnabled(false);
+        scrollView.setClipToPadding(false);
+        scrollView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
+        content = GhostUI.vertical(context);
+        scrollView.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        root.addView(scrollView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        toolbar = GhostComponents.toolbar(context, "Настройки мода", this::finishFragment, null);
+        root.addView(toolbar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+        ));
+
+        insetTop = AndroidUtilities.statusBarHeight;
+        insetBottom = AndroidUtilities.navigationBarHeight;
+        applyInsets();
+        buildContent(context);
+
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(insets, false);
+            insetTop = systemInsets.top;
+            insetBottom = systemInsets.bottom;
+            applyInsets();
+            return WindowInsetsCompat.CONSUMED;
         });
+        return fragmentView = root;
+    }
 
-        FrameLayout frameLayout = new FrameLayout(context);
-        fragmentView = frameLayout;
-        frameLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
+    private void applyInsets() {
+        if (toolbar != null) {
+            toolbar.setPadding(dp(getContext(), 14), insetTop + dp(getContext(), 6),
+                    dp(getContext(), 14), dp(getContext(), 8));
+        }
+        if (content != null) {
+            content.setPadding(dp(getContext(), 14), insetTop + dp(getContext(), 78),
+                    dp(getContext(), 14), insetBottom + dp(getContext(), 36));
+        }
+    }
 
-        listView = new RecyclerListView(context);
-        listView.setVerticalScrollBarEnabled(false);
-        listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
-        DefaultItemAnimator animator = new DefaultItemAnimator();
-        animator.setDurations(200);
-        listView.setItemAnimator(animator);
-        listView.setAdapter(listAdapter = new ListAdapter(context));
+    private void rebuildContent() {
+        if (content == null || getContext() == null) return;
+        int y = scrollView != null ? scrollView.getScrollY() : 0;
+        buildContent(getContext());
+        if (scrollView != null) {
+            scrollView.post(() -> scrollView.scrollTo(0, y));
+        }
+    }
 
-        listView.setOnItemClickListener((view, position, x, y) -> {
-            if (position == wpModeRow) {
-                showWallpaperModeDialog();
-                return;
-            } else if (position == wpColor1Row) {
-                showColorPickerSheet(true);
-                return;
-            } else if (position == wpColor2Row) {
-                showColorPickerSheet(false);
-                return;
-            } else if (position == wpPickImageRow) {
-                openGalleryForWallpaper();
-                return;
-            } else if (position == wpResetImageRow) {
-                confirmDeleteWallpaperImage();
-                return;
+    private void buildContent(Context context) {
+        content.removeAllViews();
+
+        previewView = new WallpaperPreviewView(context);
+        content.addView(previewView, full());
+
+        content.addView(GhostComponents.sectionCompact(context, "LIQUID GLASS"), full());
+        LinearLayout glassGroup = GhostComponents.group(context, glassManager);
+
+        addSwitch(glassGroup, context, GhostIconView.Icon.GLASS, "Liquid Glass",
+                "Стеклянные панели и размытие", ModConfig.glassEnabled, checked -> {
+                    ModConfig.setGlassEnabled(checked);
+                    if (previewView != null) previewView.invalidate();
+                    rebuildContent();
+                });
+
+        GhostSliderRow blurRow = new GhostSliderRow(context, "Сила размытия", 0, 100, "%",
+                ModConfig.glassBlur, (value, stop) -> {
+                    ModConfig.glassBlur = value;
+                    if (previewView != null) previewView.invalidate();
+                    if (stop) ModConfig.save();
+                });
+        blurRow.setRowEnabled(ModConfig.glassEnabled && ModConfig.isBlurSupported());
+        GhostComponents.divider(glassGroup);
+        glassGroup.addView(blurRow, full());
+
+        GhostSliderRow opacityRow = new GhostSliderRow(context, "Плотность заливки панелей",
+                ModConfig.GLASS_OPACITY_MIN, ModConfig.GLASS_OPACITY_MAX, "%", ModConfig.glassOpacity,
+                (value, stop) -> {
+                    ModConfig.glassOpacity = value;
+                    if (previewView != null) previewView.invalidate();
+                    if (stop) ModConfig.save();
+                });
+        opacityRow.setRowEnabled(ModConfig.glassEnabled);
+        GhostComponents.divider(glassGroup);
+        glassGroup.addView(opacityRow, full());
+        content.addView(glassGroup, full());
+
+        TextView glassInfo = GhostUI.text(context, ModConfig.isBlurSupported()
+                        ? "Размытие обоев под панелями считается один раз и кэшируется."
+                        : "Android 11 и ниже: размытия нет, панели рисуются полупрозрачными с рамкой.",
+                12.5f, GhostUI.SECONDARY, false);
+        glassInfo.setPadding(dp(context, 4), dp(context, 8), dp(context, 4), dp(context, 4));
+        content.addView(glassInfo, full());
+
+        content.addView(GhostComponents.sectionCompact(context, "ОБОИ"), full());
+        LinearLayout wpGroup = GhostComponents.group(context, glassManager);
+
+        addRow(wpGroup, context, GhostIconView.Icon.PALETTE, "Источник обоев",
+                null, getWallpaperModeName(ModConfig.wallpaperMode), this::showWallpaperModeDialog);
+
+        if (ModConfig.wallpaperMode == ModConfig.WP_COLOR) {
+            addRow(wpGroup, context, GhostIconView.Icon.PALETTE, "Цвет обоев",
+                    null, colorHex(ModConfig.wallpaperColor1), () -> showColorPickerSheet(true));
+        } else if (ModConfig.wallpaperMode == ModConfig.WP_GRADIENT) {
+            addRow(wpGroup, context, GhostIconView.Icon.PALETTE, "Верхний цвет",
+                    null, colorHex(ModConfig.wallpaperColor1), () -> showColorPickerSheet(true));
+            addRow(wpGroup, context, GhostIconView.Icon.PALETTE, "Нижний цвет",
+                    null, colorHex(ModConfig.wallpaperColor2), () -> showColorPickerSheet(false));
+        } else if (ModConfig.wallpaperMode == ModConfig.WP_IMAGE) {
+            addRow(wpGroup, context, GhostIconView.Icon.DOWNLOAD, "Выбрать картинку из галереи",
+                    null, ModWallpaperManager.hasWallpaperImage() ? "Загружена" : "Не выбрана",
+                    this::openGalleryForWallpaper);
+            if (ModWallpaperManager.hasWallpaperImage()) {
+                addRow(wpGroup, context, GhostIconView.Icon.GLASS, "Удалить сохранённую картинку",
+                        null, null, this::confirmDeleteWallpaperImage);
             }
+        }
 
-            if (!(view instanceof TextCheckCell)) return;
-            TextCheckCell cell = (TextCheckCell) view;
-            if (position == glassSwitchRow) {
-                ModConfig.glassEnabled = !ModConfig.glassEnabled;
-                cell.setChecked(ModConfig.glassEnabled);
-            } else if (position == autoBatteryRow) {
-                ModConfig.glassAutoOffBatterySaver = !ModConfig.glassAutoOffBatterySaver;
-                cell.setChecked(ModConfig.glassAutoOffBatterySaver);
-            } else if (position == autoLowEndRow) {
-                ModConfig.glassAutoOffLowEnd = !ModConfig.glassAutoOffLowEnd;
-                cell.setChecked(ModConfig.glassAutoOffLowEnd);
-            } else {
-                return;
-            }
-            ModConfig.save();
-            if (position == glassSwitchRow && listAdapter != null) {
-                listAdapter.notifyItemRangeChanged(glassBlurRow, 2);
-            }
-        });
+        GhostSliderRow dimRow = new GhostSliderRow(context, "Затемнение обоев", 0, 100, "%",
+                ModConfig.wallpaperDim, (value, stop) -> {
+                    ModConfig.wallpaperDim = value;
+                    if (previewView != null) previewView.invalidate();
+                    if (stop) ModConfig.save();
+                });
+        GhostComponents.divider(wpGroup);
+        wpGroup.addView(dimRow, full());
 
-        frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        return fragmentView;
+        GhostSliderRow wpBlurRow = new GhostSliderRow(context, "Размытие обоев", 0, 100, "%",
+                ModConfig.wallpaperBlur, (value, stop) -> {
+                    ModConfig.wallpaperBlur = value;
+                    if (previewView != null) previewView.invalidate();
+                    if (stop) ModConfig.save();
+                });
+        wpBlurRow.setRowEnabled(ModConfig.wallpaperMode == ModConfig.WP_IMAGE
+                && ModWallpaperManager.hasWallpaperImage());
+        GhostComponents.divider(wpGroup);
+        wpGroup.addView(wpBlurRow, full());
+        content.addView(wpGroup, full());
+
+        TextView wpInfo = GhostUI.text(context, ModConfig.wallpaperMode == ModConfig.WP_IMAGE
+                        ? "Картинка сжимается под экран и размывается в фоне без нагрузки при прокрутке."
+                        : "Ползунок размытия обоев активен при выборе своей картинки из галереи.",
+                12.5f, GhostUI.SECONDARY, false);
+        wpInfo.setPadding(dp(context, 4), dp(context, 8), dp(context, 4), dp(context, 4));
+        content.addView(wpInfo, full());
+
+        content.addView(GhostComponents.sectionCompact(context, "АВТООТКЛЮЧЕНИЕ СТЕКЛА"), full());
+        LinearLayout autoGroup = GhostComponents.group(context, glassManager);
+        addSwitch(autoGroup, context, GhostIconView.Icon.BATTERY, "При экономии батареи",
+                "Отключать стекло в режиме энергосбережения",
+                ModConfig.glassAutoOffBatterySaver, checked -> {
+                    ModConfig.glassAutoOffBatterySaver = checked;
+                    ModConfig.save();
+                });
+        addSwitch(autoGroup, context, GhostIconView.Icon.ZAP, "На слабых устройствах",
+                "Отключать стекло на устройствах с малым объёмом памяти",
+                ModConfig.glassAutoOffLowEnd, checked -> {
+                    ModConfig.glassAutoOffLowEnd = checked;
+                    ModConfig.save();
+                });
+        content.addView(autoGroup, full());
+        content.addView(GhostUI.space(context, 20));
+    }
+
+    private String colorHex(int color) {
+        return String.format("#%06X", 0xFFFFFF & color);
+    }
+
+    private GhostComponents.SettingRow addRow(LinearLayout parent, Context context,
+                                              GhostIconView.Icon icon, String title, String subtitle,
+                                              String value, Runnable action) {
+        GhostComponents.divider(parent);
+        GhostComponents.SettingRow row = GhostComponents.row(context, icon, title, subtitle, value, action);
+        parent.addView(row, full());
+        return row;
+    }
+
+    private void addSwitch(LinearLayout parent, Context context, GhostIconView.Icon icon,
+                           String title, String subtitle, boolean checked,
+                           GhostSwitch.OnChangedListener listener) {
+        GhostComponents.divider(parent);
+        GhostComponents.SettingRow row = GhostComponents.switchRow(context, icon, title, subtitle, checked, listener);
+        parent.addView(row, full());
     }
 
     private static String getWallpaperModeName(int mode) {
@@ -256,11 +315,8 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
 
     private void showWallpaperModeDialog() {
         if (getParentActivity() == null) return;
-        final CharSequence[] items = new CharSequence[] {
-                "Стандартные",
-                "Сплошной цвет",
-                "Градиент",
-                "Картинка из галереи"
+        final CharSequence[] items = new CharSequence[]{
+                "Стандартные", "Сплошной цвет", "Градиент", "Картинка из галереи"
         };
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
         builder.setTitle("Обои настроек");
@@ -284,19 +340,13 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
             if (newMode == ModConfig.WP_IMAGE && !ModWallpaperManager.hasWallpaperImage()) {
                 ModConfig.wallpaperMode = ModConfig.WP_IMAGE;
                 ModConfig.save();
-                updateRows();
-                if (listAdapter != null) {
-                    listAdapter.notifyDataSetChanged();
-                }
+                rebuildContent();
                 openGalleryForWallpaper();
                 return;
             }
             ModConfig.wallpaperMode = newMode;
             ModConfig.save();
-            updateRows();
-            if (listAdapter != null) {
-                listAdapter.notifyDataSetChanged();
-            }
+            rebuildContent();
         });
         builder.setNegativeButton("Отмена", null);
         showDialog(builder.create());
@@ -305,9 +355,8 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
     private void showColorPickerSheet(final boolean firstColor) {
         final Context context = getParentActivity();
         if (context == null) return;
-
         final int initialColor = firstColor ? ModConfig.wallpaperColor1 : ModConfig.wallpaperColor2;
-        final int[] pickedColor = new int[] { initialColor };
+        final int[] pickedColor = new int[]{initialColor};
 
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -330,9 +379,7 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
             } else {
                 ModConfig.wallpaperColor2 = pickedColor[0];
             }
-            if (activePreviewCell != null) {
-                activePreviewCell.invalidate();
-            }
+            if (previewView != null) previewView.invalidate();
         }) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -347,7 +394,7 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
         buttonsRow.setOrientation(LinearLayout.HORIZONTAL);
         buttonsRow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
 
-        final boolean[] applied = new boolean[] { false };
+        final boolean[] applied = new boolean[]{false};
         final BottomSheet sheet = new BottomSheet(context, true) {
             @Override
             public void dismiss() {
@@ -357,9 +404,7 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
                     } else {
                         ModConfig.wallpaperColor2 = initialColor;
                     }
-                    if (activePreviewCell != null) {
-                        activePreviewCell.invalidate();
-                    }
+                    if (previewView != null) previewView.invalidate();
                 }
                 super.dismiss();
             }
@@ -393,12 +438,8 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
                 ModConfig.wallpaperColor2 = finalColor;
             }
             ModConfig.save();
-            if (listAdapter != null) {
-                int targetRow = firstColor ? wpColor1Row : wpColor2Row;
-                if (targetRow >= 0) {
-                    listAdapter.notifyItemChanged(targetRow);
-                }
-            }
+            previewView.invalidate();
+            rebuildContent();
             sheet.dismiss();
         });
         buttonsRow.addView(saveBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 38));
@@ -439,10 +480,7 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
             ModWallpaperManager.deleteWallpaperFile();
             ModConfig.wallpaperMode = ModConfig.WP_NONE;
             ModConfig.save();
-            updateRows();
-            if (listAdapter != null) {
-                listAdapter.notifyDataSetChanged();
-            }
+            rebuildContent();
         });
         builder.setNegativeButton("Отмена", null);
         showDialog(builder.create());
@@ -463,42 +501,54 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
                     } catch (Throwable ignore) {
                     }
                     if (isFinishing()) return;
-                    updateRows();
-                    if (listAdapter != null) {
-                        listAdapter.notifyDataSetChanged();
-                    }
-                    if (activePreviewCell != null) {
-                        activePreviewCell.invalidate();
-                    }
+                    rebuildContent();
                     if (success) {
-                        BulletinFactory.of(ModSettingsActivity.this).createSimpleBulletin(R.raw.contact_check, "Обои сохранены").show();
+                        BulletinFactory.of(ModSettingsActivity.this)
+                                .createSimpleBulletin(R.raw.contact_check, "Обои сохранены").show();
                     } else {
-                        BulletinFactory.of(ModSettingsActivity.this).createErrorBulletin("Не удалось загрузить изображение").show();
+                        BulletinFactory.of(ModSettingsActivity.this)
+                                .createErrorBulletin("Не удалось загрузить изображение").show();
                     }
                 });
             } else if (ModConfig.wallpaperMode == ModConfig.WP_IMAGE && !ModWallpaperManager.hasWallpaperImage()) {
                 ModConfig.wallpaperMode = ModConfig.WP_NONE;
                 ModConfig.save();
-                updateRows();
-                if (listAdapter != null) {
-                    listAdapter.notifyDataSetChanged();
-                }
+                rebuildContent();
             }
             return;
         }
         super.onActivityResultFragment(requestCode, resultCode, data);
     }
 
-    /** Подпись над ползунком: «Сила размытия: 50%». */
-    private static String sliderTitle(String name, int value, String unit) {
-        return name + ": " + value + unit;
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (listResumedOnce) {
+            rebuildContent();
+        } else {
+            listResumedOnce = true;
+        }
     }
 
-    /**
-     * Живое превью обоев и стеклянной карточки прямо в настройках мода,
-     * чтобы изменения цвета, картинки, затемнения и размытия были видны мгновенно.
-     */
-    private static class WallpaperPreviewCell extends View {
+    private boolean listResumedOnce;
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    public boolean drawEdgeNavigationBar() {
+        return false;
+    }
+
+    @Override
+    public boolean isLightStatusBar() {
+        return false;
+    }
+
+    /** Живое превью обоев и стеклянной карточки в стиле Ghost UI. */
+    private static class WallpaperPreviewView extends View {
         private final Drawable wallpaperDrawable;
         private final Path clipPath = new Path();
         private final RectF cardRect = new RectF();
@@ -509,7 +559,7 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint subTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        WallpaperPreviewCell(Context context) {
+        WallpaperPreviewView(Context context) {
             super(context);
             wallpaperDrawable = ModWallpaperManager.createDrawable(true);
             wallpaperDrawable.setCallback(new Drawable.Callback() {
@@ -531,10 +581,11 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
 
             borderPaint.setStyle(Paint.Style.STROKE);
             borderPaint.setStrokeWidth(AndroidUtilities.dp(1));
+            borderPaint.setColor(GhostUI.GLASS_BORDER);
 
             glassStrokePaint.setStyle(Paint.Style.STROKE);
-            glassStrokePaint.setStrokeWidth(AndroidUtilities.dp(1));
-            glassStrokePaint.setColor(0x38FFFFFF);
+            glassStrokePaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.7f)));
+            glassStrokePaint.setColor(GhostUI.GLASS_BORDER);
 
             textPaint.setColor(0xFFFFFFFF);
             textPaint.setTypeface(AndroidUtilities.bold());
@@ -549,18 +600,20 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
             int w = MeasureSpec.getSize(widthMeasureSpec);
             super.onMeasure(
                     MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(136), MeasureSpec.EXACTLY)
+                    MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(150), MeasureSpec.EXACTLY)
             );
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        protected void onDetachedFromWindow() {
+            wallpaperDrawable.setCallback(null);
+            super.onDetachedFromWindow();
+        }
 
-            float padH = AndroidUtilities.dp(18);
-            float padV = AndroidUtilities.dp(12);
-            float radius = AndroidUtilities.dp(18);
-            cardRect.set(padH, padV, getWidth() - padH, getHeight() - padV);
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float radius = AndroidUtilities.dpf2(24);
+            cardRect.set(0, AndroidUtilities.dpf2(4), getWidth(), getHeight() - AndroidUtilities.dpf2(4));
 
             int save = canvas.save();
             clipPath.rewind();
@@ -568,344 +621,33 @@ public class ModSettingsActivity extends BaseFragment implements ModConfig.Liste
             canvas.clipPath(clipPath);
 
             wallpaperDrawable.setBounds(
-                    Math.round(cardRect.left),
-                    Math.round(cardRect.top),
-                    Math.round(cardRect.right),
-                    Math.round(cardRect.bottom)
+                    Math.round(cardRect.left), Math.round(cardRect.top),
+                    Math.round(cardRect.right), Math.round(cardRect.bottom)
             );
             wallpaperDrawable.draw(canvas);
 
-            // Мини-карточка Liquid Glass поверх превью обоев
             float gMarginH = AndroidUtilities.dp(18);
-            float gHeight = AndroidUtilities.dp(54);
+            float gHeight = AndroidUtilities.dp(62);
             float gTop = cardRect.centerY() - gHeight / 2f;
             glassRect.set(cardRect.left + gMarginH, gTop, cardRect.right - gMarginH, gTop + gHeight);
-            float gRadius = AndroidUtilities.dp(14);
+            float gRadius = AndroidUtilities.dp(16);
 
-            int fillAlpha = ModConfig.isGlassActive()
-                    ? Math.round(255f * (ModConfig.glassOpacity / 100f))
-                    : 0xCC;
-            glassFillPaint.setColor(ModConfig.isGlassActive()
-                    ? ((fillAlpha << 24) | 0x00FFFFFF)
-                    : ((fillAlpha << 24) | (ModGlassStyle.FLAT_FILL_COLOR & 0x00FFFFFF)));
+            if (ModConfig.isGlassActive()) {
+                glassFillPaint.setColor(0x55161721);
+            } else {
+                glassFillPaint.setColor(0xF21D1E27);
+            }
             canvas.drawRoundRect(glassRect, gRadius, gRadius, glassFillPaint);
             canvas.drawRoundRect(glassRect, gRadius, gRadius, glassStrokePaint);
 
             float textX = glassRect.left + AndroidUtilities.dp(14);
-            canvas.drawText("Предпросмотр Liquid Glass", textX, glassRect.top + AndroidUtilities.dp(23), textPaint);
+            canvas.drawText("Предпросмотр Liquid Glass", textX, glassRect.top + AndroidUtilities.dp(25), textPaint);
             String sub = "Обои: " + getWallpaperModeName(ModConfig.wallpaperMode)
-                    + " • Затемнение " + ModConfig.wallpaperDim + "%";
-            canvas.drawText(sub, textX, glassRect.top + AndroidUtilities.dp(41), subTextPaint);
+                    + " · Затемнение " + ModConfig.wallpaperDim + "%";
+            canvas.drawText(sub, textX, glassRect.top + AndroidUtilities.dp(45), subTextPaint);
 
             canvas.restoreToCount(save);
-
-            borderPaint.setColor(Theme.getColor(Theme.key_divider));
             canvas.drawRoundRect(cardRect, radius, radius, borderPaint);
-        }
-    }
-
-    /**
-     * Ячейка с заголовком и ползунком (SeekBarView, прогресс 0..1).
-     * Значение пишется в SharedPreferences только когда палец отпущен.
-     */
-    private class SliderRowCell extends FrameLayout {
-        private final SeekBarView seekBar;
-        private final TextView titleView;
-        private int rowPosition = -1;
-        private boolean needDivider;
-
-        SliderRowCell(Context context) {
-            super(context);
-            setWillNotDraw(false);
-
-            titleView = new TextView(context);
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            addView(titleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
-                    Gravity.LEFT | Gravity.TOP, 21, 14, 21, 0));
-
-            seekBar = new SeekBarView(context);
-            seekBar.setReportChanges(true);
-            seekBar.setDelegate(new SeekBarView.SeekBarViewDelegate() {
-                @Override
-                public void onSeekBarDrag(boolean stop, float progress) {
-                    applyProgress(progress, stop);
-                }
-
-                @Override
-                public CharSequence getContentDescription() {
-                    return titleView.getText();
-                }
-            });
-            addView(seekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38,
-                    Gravity.LEFT | Gravity.TOP, 6, 40, 6, 0));
-        }
-
-        void bind(int position, boolean divider) {
-            rowPosition = position;
-            needDivider = divider;
-            float progress = 0f;
-            boolean enabled = true;
-
-            if (position == glassBlurRow) {
-                progress = ModConfig.glassBlur / 100f;
-                titleView.setText(sliderTitle("Сила размытия", ModConfig.glassBlur, "%"));
-                enabled = ModConfig.glassEnabled && ModConfig.isBlurSupported();
-            } else if (position == glassOpacityRow) {
-                int range = ModConfig.GLASS_OPACITY_MAX - ModConfig.GLASS_OPACITY_MIN;
-                progress = (ModConfig.glassOpacity - ModConfig.GLASS_OPACITY_MIN) / (float) range;
-                titleView.setText(sliderTitle("Плотность заливки панелей", ModConfig.glassOpacity, "%"));
-                enabled = ModConfig.glassEnabled;
-            } else if (position == wpDimRow) {
-                progress = ModConfig.wallpaperDim / 100f;
-                titleView.setText(sliderTitle("Затемнение обоев", ModConfig.wallpaperDim, "%"));
-                enabled = true;
-            } else if (position == wpBlurRow) {
-                progress = ModConfig.wallpaperBlur / 100f;
-                titleView.setText(sliderTitle("Размытие обоев", ModConfig.wallpaperBlur, "%"));
-                enabled = ModConfig.wallpaperMode == ModConfig.WP_IMAGE && ModWallpaperManager.hasWallpaperImage();
-            }
-
-            seekBar.setProgress(progress);
-            seekBar.setEnabled(enabled);
-            seekBar.setAlpha(enabled ? 1f : 0.45f);
-            titleView.setAlpha(enabled ? 1f : 0.45f);
-            invalidate();
-        }
-
-        private void applyProgress(float progress, boolean stop) {
-            if (!seekBar.isEnabled()) return;
-            progress = Math.max(0f, Math.min(1f, progress));
-            if (rowPosition == glassBlurRow) {
-                int value = Math.round(progress * 100f);
-                titleView.setText(sliderTitle("Сила размытия", value, "%"));
-                if (stop) {
-                    ModConfig.glassBlur = value;
-                }
-            } else if (rowPosition == glassOpacityRow) {
-                int range = ModConfig.GLASS_OPACITY_MAX - ModConfig.GLASS_OPACITY_MIN;
-                int value = ModConfig.GLASS_OPACITY_MIN + Math.round(progress * range);
-                titleView.setText(sliderTitle("Плотность заливки панелей", value, "%"));
-                ModConfig.glassOpacity = value;
-                if (activePreviewCell != null) {
-                    activePreviewCell.invalidate();
-                }
-            } else if (rowPosition == wpDimRow) {
-                int value = Math.round(progress * 100f);
-                titleView.setText(sliderTitle("Затемнение обоев", value, "%"));
-                ModConfig.wallpaperDim = value;
-                if (activePreviewCell != null) {
-                    activePreviewCell.invalidate();
-                }
-            } else if (rowPosition == wpBlurRow) {
-                int value = Math.round(progress * 100f);
-                titleView.setText(sliderTitle("Размытие обоев", value, "%"));
-                if (stop) {
-                    ModConfig.wallpaperBlur = value;
-                }
-            }
-            if (stop) {
-                ModConfig.save();
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (needDivider) {
-                canvas.drawLine(AndroidUtilities.dp(21), getMeasuredHeight() - 1, getMeasuredWidth(), getMeasuredHeight() - 1, Theme.dividerPaint);
-            }
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(84) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
-        }
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        updateRows();
-        if (listAdapter != null) {
-            listAdapter.notifyDataSetChanged();
-        }
-    }
-
-    private class ListAdapter extends RecyclerListView.SelectionAdapter {
-        private final Context mContext;
-
-        ListAdapter(Context context) {
-            mContext = context;
-        }
-
-        @Override
-        public int getItemCount() {
-            return rowCount;
-        }
-
-        @Override
-        public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            int position = holder.getAdapterPosition();
-            return position == glassSwitchRow
-                    || position == wpModeRow
-                    || position == wpColor1Row
-                    || position == wpColor2Row
-                    || position == wpPickImageRow
-                    || position == wpResetImageRow
-                    || position == autoBatteryRow
-                    || position == autoLowEndRow;
-        }
-
-        @Override
-        public int getItemViewType(int position) {
-            if (position == glassHeaderRow || position == wpHeaderRow || position == autoHeaderRow) {
-                return TYPE_HEADER;
-            } else if (position == autoShadowRow) {
-                return TYPE_SHADOW;
-            } else if (position == glassBlurRow || position == glassOpacityRow || position == wpDimRow || position == wpBlurRow) {
-                return TYPE_SLIDER;
-            } else if (position == glassInfoRow || position == wpInfoRow) {
-                return TYPE_INFO;
-            } else if (position == wpModeRow || position == wpPickImageRow || position == wpResetImageRow) {
-                return TYPE_SETTINGS;
-            } else if (position == wpColor1Row || position == wpColor2Row) {
-                return TYPE_COLOR;
-            } else if (position == wpPreviewRow) {
-                return TYPE_WP_PREVIEW;
-            }
-            return TYPE_CHECK;
-        }
-
-        @Override
-        public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
-            super.onViewAttachedToWindow(holder);
-            if (holder.itemView instanceof WallpaperPreviewCell) {
-                activePreviewCell = (WallpaperPreviewCell) holder.itemView;
-                activePreviewCell.invalidate();
-            }
-        }
-
-        @Override
-        public void onViewDetachedFromWindow(@NonNull RecyclerView.ViewHolder holder) {
-            if (holder.itemView == activePreviewCell) {
-                activePreviewCell = null;
-            }
-            super.onViewDetachedFromWindow(holder);
-        }
-
-        @NonNull
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view;
-            switch (viewType) {
-                case TYPE_HEADER:
-                    view = new HeaderCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-                case TYPE_SHADOW:
-                    view = new ShadowSectionCell(mContext);
-                    break;
-                case TYPE_SLIDER:
-                    view = new SliderRowCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-                case TYPE_INFO:
-                    view = new TextInfoPrivacyCell(mContext);
-                    break;
-                case TYPE_SETTINGS:
-                    view = new TextSettingsCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-                case TYPE_COLOR:
-                    view = new TextColorCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-                case TYPE_WP_PREVIEW:
-                    view = new WallpaperPreviewCell(mContext);
-                    break;
-                case TYPE_CHECK:
-                default:
-                    view = new TextCheckCell(mContext);
-                    view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    break;
-            }
-            return new RecyclerListView.Holder(view);
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            switch (holder.getItemViewType()) {
-                case TYPE_HEADER: {
-                    HeaderCell cell = (HeaderCell) holder.itemView;
-                    if (position == glassHeaderRow) {
-                        cell.setText("Liquid Glass");
-                    } else if (position == wpHeaderRow) {
-                        cell.setText("Обои");
-                    } else if (position == autoHeaderRow) {
-                        cell.setText("Автоотключение стекла");
-                    }
-                    break;
-                }
-                case TYPE_SLIDER: {
-                    boolean divider = position == glassBlurRow || position == wpDimRow;
-                    ((SliderRowCell) holder.itemView).bind(position, divider);
-                    break;
-                }
-                case TYPE_INFO: {
-                    TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                    if (position == glassInfoRow) {
-                        cell.setText(ModConfig.isBlurSupported()
-                                ? "Размытие обоев под панелями считается один раз и кэшируется."
-                                : "Android 11 и ниже: размытия нет, панели рисуются полупрозрачными с рамкой.");
-                    } else if (position == wpInfoRow) {
-                        cell.setText(ModConfig.wallpaperMode == ModConfig.WP_IMAGE
-                                ? "Картинка сжимается под экран и размывается в фоне без нагрузки при прокрутке."
-                                : "Ползунок размытия обоев активен при выборе своей картинки из галереи.");
-                    }
-                    cell.setBackground(Theme.getThemedDrawableByKey(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
-                    break;
-                }
-                case TYPE_SETTINGS: {
-                    TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    cell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-                    if (position == wpModeRow) {
-                        cell.setTextAndValue("Источник обоев", getWallpaperModeName(ModConfig.wallpaperMode), true);
-                    } else if (position == wpPickImageRow) {
-                        String status = ModWallpaperManager.hasWallpaperImage() ? "Загружена" : "Не выбрана";
-                        cell.setTextAndValue("Выбрать картинку из галереи", status, true);
-                    } else if (position == wpResetImageRow) {
-                        cell.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
-                        cell.setText("Удалить сохранённую картинку", true);
-                    }
-                    break;
-                }
-                case TYPE_COLOR: {
-                    TextColorCell cell = (TextColorCell) holder.itemView;
-                    if (position == wpColor1Row) {
-                        String label = ModConfig.wallpaperMode == ModConfig.WP_GRADIENT ? "Верхний цвет" : "Цвет обоев";
-                        cell.setTextAndColor(label, ModConfig.wallpaperColor1, true);
-                    } else if (position == wpColor2Row) {
-                        cell.setTextAndColor("Нижний цвет", ModConfig.wallpaperColor2, true);
-                    }
-                    break;
-                }
-                case TYPE_WP_PREVIEW: {
-                    holder.itemView.invalidate();
-                    break;
-                }
-                case TYPE_CHECK: {
-                    TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    if (position == glassSwitchRow) {
-                        cell.setTextAndValueAndCheck("Liquid Glass", "Стеклянные панели и размытие", ModConfig.glassEnabled, true, true);
-                    } else if (position == autoBatteryRow) {
-                        cell.setTextAndValueAndCheck("При экономии батареи", "Отключать стекло в режиме энергосбережения", ModConfig.glassAutoOffBatterySaver, true, true);
-                    } else if (position == autoLowEndRow) {
-                        cell.setTextAndValueAndCheck("На слабых устройствах", "Отключать стекло на устройствах с малым объёмом памяти", ModConfig.glassAutoOffLowEnd, true, false);
-                    }
-                    break;
-                }
-            }
         }
     }
 }
