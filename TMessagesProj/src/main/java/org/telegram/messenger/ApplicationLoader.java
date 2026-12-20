@@ -595,11 +595,36 @@ public class ApplicationLoader extends Application {
                     return true;
                 }
             }
+            // Аддитивная проверка: устаревший getActiveNetworkInfo() под активным
+            // VPN/прокси иногда возвращает null или disconnected, хотя сеть есть.
+            // Нативный tgnet тогда держит запрос в runningRequests без onComplete —
+            // вход выглядит как вечный спиннер. Здесь мы только дополняем "true",
+            // поэтому поведение существующих путей не ухудшается.
+            if (isNetworkOnlineModern(connectivityManager)) {
+                org.telegram.ghostgram.GhostLog.w("legacy network check said offline, NetworkCapabilities says internet available");
+                return true;
+            }
         } catch (Exception e) {
             FileLog.e(e);
             return true;
         }
         return false;
+    }
+
+    private static boolean isNetworkOnlineModern(ConnectivityManager connectivityManager) {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || connectivityManager == null) {
+                return false;
+            }
+            Network network = connectivityManager.getActiveNetwork();
+            if (network == null) {
+                return false;
+            }
+            NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
+            return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Throwable ignore) {
+            return false;
+        }
     }
 
     public static boolean isNetworkOnline() {

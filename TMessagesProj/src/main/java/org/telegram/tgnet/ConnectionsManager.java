@@ -679,7 +679,13 @@ public class ConnectionsManager extends BaseController {
             FileLog.d("selected ip strategy " + selectedStrategy);
         }
         native_setIpStrategy(currentAccount, selectedStrategy);
-        native_setNetworkAvailable(currentAccount, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), ApplicationLoader.isConnectionSlow());
+        boolean networkAvailable = ApplicationLoader.isNetworkOnline();
+        // Нативный tgnet не вызывает onComplete для запросов, отправленных пока
+        // networkAvailable == false (ConnectionsManager.cpp: dispatch/timeout
+        // проверяют !networkAvailable || connectionToken == 0). Состояние сети
+        // критично для диагностики входа, поэтому логируем его всегда.
+        org.telegram.ghostgram.GhostLog.w("checkConnection account=" + currentAccount + " networkAvailable=" + networkAvailable + " networkType=" + ApplicationLoader.getCurrentNetworkType() + " slow=" + ApplicationLoader.isConnectionSlow() + " ipStrategy=" + selectedStrategy);
+        native_setNetworkAvailable(currentAccount, networkAvailable, ApplicationLoader.getCurrentNetworkType(), ApplicationLoader.isConnectionSlow());
     }
 
     public void setPushConnectionEnabled(boolean value) {

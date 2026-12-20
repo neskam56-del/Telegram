@@ -3263,6 +3263,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneInputData.phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
             phoneInputData.country = currentCountry;
             phoneInputData.patterns = phoneFormatMap.get(codeField.getText().toString());
+            // Состояние сети могло устареть (CONNECTIVITY_ACTION под VPN приходит
+            // не всегда). Обновляем networkAvailable прямо перед входом, иначе
+            // нативный tgnet поставит запрос в очередь и не вызовет onComplete.
+            ConnectionsManager.getInstance(currentAccount).checkConnection();
             GhostLog.e("auth.sendCode -> api_id=" + BuildVars.APP_ID + " phone=" + maskPhone(phone) + " settings(app_hash=" + settings.allow_app_hash + ", firebase=" + settings.allow_firebase + ", flashcall=" + settings.allow_flashcall + ", missed_call=" + settings.allow_missed_call + ") dc=" + ConnectionsManager.getInstance(currentAccount).getCurrentDatacenterId() + " connState=" + ConnectionsManager.getInstance(currentAccount).getConnectionState());
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 cancelSendCodeWatchdog();
