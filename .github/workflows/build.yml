@@ -62,7 +62,7 @@ jobs:
           if [ -f API_KEYS ]; then
             cp API_KEYS TMessagesProj/API_KEYS
             if [ -d "TMessagesProj_App" ]; then cp API_KEYS TMessagesProj_App/API_KEYS; fi
-            sed -E 's/^(APP_HASH=).*/<REDACTED>/' API_KEYS
+            sed -E 's/^(APP_HASH=).*/\1<REDACTED>/' API_KEYS
           fi
 
       - name: Download Prebuilt Native Libs
