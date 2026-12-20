@@ -41,11 +41,29 @@ jobs:
           ls -la TMessagesProj/lib/
 
       - name: Prepare API_KEYS
+        env:
+          FORK_APP_ID: ${{ secrets.APP_ID }}
+          FORK_APP_HASH: ${{ secrets.APP_HASH }}
         run: |
-          echo "APP_ID=28753335" > API_KEYS
-          echo "APP_HASH=365e92f4e601d19bb8cf7100906aca7b" >> API_KEYS
-          cp API_KEYS TMessagesProj/API_KEYS
-          if [ -d "TMessagesProj_App" ]; then cp API_KEYS TMessagesProj_App/API_KEYS; fi
+          # Приоритет — GitHub Secrets (APP_ID / APP_HASH). Если они не заданы,
+          # берём API_KEYS из репозитория, а если и их нет — fallback в
+          # TMessagesProj/build.gradle (readApiKeys()).
+          # ВАЖНО: официальный api_id=4 использовать нельзя — он привязан к
+          # сертификату Telegram и отвечает 420 API_ID_PUBLISHED_FLOOD.
+          if [ -n "$FORK_APP_ID" ] && [ -n "$FORK_APP_HASH" ]; then
+            echo "APP_ID=$FORK_APP_ID" > API_KEYS
+            echo "APP_HASH=$FORK_APP_HASH" >> API_KEYS
+            echo "API keys taken from repository secrets"
+          elif [ -f API_KEYS ]; then
+            echo "API keys taken from committed API_KEYS"
+          else
+            echo "No API_KEYS available, build.gradle fallback will be used"
+          fi
+          if [ -f API_KEYS ]; then
+            cp API_KEYS TMessagesProj/API_KEYS
+            if [ -d "TMessagesProj_App" ]; then cp API_KEYS TMessagesProj_App/API_KEYS; fi
+            sed -E 's/^(APP_HASH=).*/<REDACTED>/' API_KEYS
+          fi
 
       - name: Download Prebuilt Native Libs
         run: |
