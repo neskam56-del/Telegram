@@ -41,6 +41,8 @@
     <string name="SentSmsCodeTitle">Enter code</string>
     <string name="OpenFragment">Open Fragment</string>
     <string name="SentCallCode">We\'re calling your phone **%1$s**.\n\nDon\'t accept the call, Telegram will process everything automatically.</string>
+    <string name="LoginNoCodeReceived">Telegram did not answer the code request. Check your VPN or proxy connection and try again. If it keeps happening, the datacenter may be unreachable — toggle the proxy off and on.</string>
+    <string name="LoginApiIdInvalid">This build uses an API identifier that Telegram has blocked (API_ID_PUBLISHED_FLOOD). Register your own api_id and api_hash at my.telegram.org and put them into the API_KEYS file, then rebuild the app.</string>
     <string name="SentCallOnly">Calling your phone **%1$s** to dictate the code.</string>
     <string name="CallText">Telegram will call you in %1$d:%2$02d</string>
     <string name="SmsText">Sending you an SMS in %1$d:%2$02d</string>

@@ -147,6 +147,15 @@ android {
 
         multiDexEnabled true
 
+        // API_KEYS (repo root, затем TMessagesProj/) реально инжектируется в BuildConfig.
+        // Раньше файл писался CI вхолостую: BuildVars.APP_ID оставался 4 (официальный
+        // Telegram Android), а подпись/отпечаток сертификата у форка свои — сервер
+        // Telegram не отвечает на auth.sendCode от чужой подписи с официальным api_id,
+        // поэтому кнопка входа крутила спиннер бесконечно.
+        def forkApiKeys = readApiKeys()
+        buildConfigField "int", "APP_API_ID", "${forkApiKeys[0]}"
+        buildConfigField "String", "APP_API_HASH", "\"${forkApiKeys[1]}\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'
@@ -239,6 +248,31 @@ android {
     namespace 'org.telegram.messenger'
 }
 
+
+def readApiKeys() {
+    // Фолбэк — собственные ключи форка (neskam56-del/Telegram).
+    def fallback = [28753335, '365e92f4e601d19bb8cf7100906aca7b']
+    def files = [rootProject.file('API_KEYS'), file('API_KEYS')]
+    for (def f : files) {
+        if (f == null || !f.exists()) {
+            continue
+        }
+        try {
+            def props = new Properties()
+            f.withInputStream { ins -> props.load(ins) }
+            def id = props.getProperty('APP_ID')?.trim()
+            def hash = props.getProperty('APP_HASH')?.trim()
+            if (id && hash && id.isInteger()) {
+                println "[Ghostgram] API keys from ${f}: app_id=${id}"
+                return [Integer.parseInt(id), hash]
+            }
+        } catch (Exception e) {
+            println "[Ghostgram] failed to read ${f}: ${e}"
+        }
+    }
+    println "[Ghostgram] API_KEYS not found, using fork defaults: app_id=${fallback[0]}"
+    return fallback
+}
 
 def getProps(String propName) {
     def propsFile = rootProject.file('local.properties')

@@ -125,6 +125,7 @@ import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AuthTokensHelper;
+import org.telegram.ghostgram.GhostLog;
 import org.telegram.messenger.BillingController;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
@@ -1725,6 +1726,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         if (!isRequestingFirebaseSms) {
             return;
         }
+        cancelIntegrityTimeout();
         needHideProgress(false);
         isRequestingFirebaseSms = false;
 
@@ -1788,6 +1790,47 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         fillNextCodeParams(params, res, true);
     }
 
+    private Runnable integrityTimeoutRunnable;
+
+    /**
+     * Вотчап для Play Integrity / SafetyNet. На форке аттестация может не вернуться
+     * никогда (чужая подпись, чужой Google Cloud project, VPN режет Play Services).
+     * Без этого таймаута isRequestingFirebaseSms остаётся true навсегда:
+     * needHideProgress() в коллбэке auth.sendCode не выполняется, экран кода не
+     * открывается, стрелка крутится бесконечно.
+     */
+    private void scheduleIntegrityTimeout(Bundle params, TLRPC.auth_SentCode res) {
+        cancelIntegrityTimeout();
+        integrityTimeoutRunnable = () -> {
+            integrityTimeoutRunnable = null;
+            if (!isRequestingFirebaseSms) {
+                return;
+            }
+            GhostLog.e("integrity token did not answer in 20 s — falling back to a regular code");
+            resendCodeFromSafetyNet(params, res, "PLAYINTEGRITY_TIMEOUT");
+        };
+        AndroidUtilities.runOnUIThread(integrityTimeoutRunnable, 20000);
+    }
+
+    private void cancelIntegrityTimeout() {
+        if (integrityTimeoutRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(integrityTimeoutRunnable);
+            integrityTimeoutRunnable = null;
+        }
+    }
+
+    /** Номер в логах не печатаем целиком: маска вида +373 67***72. */
+    public static String maskPhone(String phone) {
+        if (phone == null) {
+            return "null";
+        }
+        String digits = PhoneFormat.stripExceptNumbers(phone);
+        if (digits.length() <= 5) {
+            return "+*****";
+        }
+        return "+" + digits.substring(0, digits.length() - 3) + "***" + digits.substring(digits.length() - 1);
+    }
+
     private boolean isRequestingFirebaseSms;
     private void fillNextCodeParams(Bundle params, TLRPC.auth_SentCode res, boolean animate) {
         if (res instanceof TLRPC.TL_auth_sentCodePaymentRequired) {
@@ -1807,6 +1850,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 TLRPC.TL_auth_sentCodeTypeFirebaseSms r = (TLRPC.TL_auth_sentCodeTypeFirebaseSms) res.type;
                 needShowProgress(0);
                 isRequestingFirebaseSms = true;
+                scheduleIntegrityTimeout(params, res);
                 final String phone = params.getString("phoneFormated");
                 if (r.play_integrity_nonce != null) {
                     IntegrityManager integrityManager = IntegrityManagerFactory.create(getContext());
@@ -1831,6 +1875,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                                 if (response instanceof TLRPC.TL_boolTrue) {
+                                    cancelIntegrityTimeout();
                                     needHideProgress(false);
                                     isRequestingFirebaseSms = false;
                                     res.type.verifiedFirebase = true;
@@ -1867,6 +1912,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                                     if (basicIntegrity && ctsProfileMatch) {
                                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                                             if (response instanceof TLRPC.TL_boolTrue) {
+                                                cancelIntegrityTimeout();
                                                 needHideProgress(false);
                                                 isRequestingFirebaseSms = false;
                                                 res.type.verifiedFirebase = true;
@@ -3115,10 +3161,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             TLRPC.TL_codeSettings settings = new TLRPC.TL_codeSettings();
             settings.allow_flashcall = simcardAvailable && allowCall && allowCancelCall && allowReadCallLog;
             settings.allow_missed_call = simcardAvailable && allowCall;
-            settings.allow_app_hash = settings.allow_firebase = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
-            if (forceDisableSafetyNet || TextUtils.isEmpty(BuildVars.SAFETYNET_KEY)) {
-                settings.allow_firebase = false;
-            }
+            boolean hasGoogleServices = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
+            // sms_hash и Firebase SMS привязаны к официальному api_id/сертификату Telegram.
+            // На форке аттестация либо не проходит, либо висит, поэтому просим обычный код
+            // (app / sms / call / flashcall).
+            settings.allow_app_hash = hasGoogleServices && BuildVars.isOfficialApiId();
+            settings.allow_firebase = settings.allow_app_hash && !forceDisableSafetyNet && !TextUtils.isEmpty(BuildVars.SAFETYNET_KEY);
 
             ArrayList<TLRPC.TL_auth_authorization> loginTokens = AuthTokensHelper.getSavedLogInTokens();
             if (loginTokens != null) {
@@ -3215,10 +3263,18 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneInputData.phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
             phoneInputData.country = currentCountry;
             phoneInputData.patterns = phoneFormatMap.get(codeField.getText().toString());
+            GhostLog.e("auth.sendCode -> api_id=" + BuildVars.APP_ID + " phone=" + maskPhone(phone) + " settings(app_hash=" + settings.allow_app_hash + ", firebase=" + settings.allow_firebase + ", flashcall=" + settings.allow_flashcall + ", missed_call=" + settings.allow_missed_call + ") dc=" + ConnectionsManager.getInstance(currentAccount).getCurrentDatacenterId() + " connState=" + ConnectionsManager.getInstance(currentAccount).getConnectionState());
             int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                cancelSendCodeWatchdog();
+                GhostLog.e("auth.sendCode answered (resp=" + (response != null ? response.getClass().getSimpleName() : "null") + ", err=" + (error != null ? error.code + "/" + error.text : "none") + ")");
                 nextPressed = false;
                 if (error == null) {
-                    if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
+                    if (response == null) {
+                        // Ни ответа, ни ошибки — такого быть не должно, но раньше это
+                        // молча падало в NPE внутри runOnUIThread и выглядело как вечный спиннер.
+                        GhostLog.e("auth.sendCode returned response=null AND error=null — treating as failure");
+                        needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.LoginNoCodeReceived));
+                    } else if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
                         final TLRPC.auth_Authorization auth = ((TLRPC.TL_auth_sentCodeSuccess) response).authorization;
                         if (auth instanceof TLRPC.TL_auth_authorizationSignUpRequired) {
                             final TLRPC.TL_auth_authorizationSignUpRequired authorization = (TLRPC.TL_auth_authorizationSignUpRequired) auth;
@@ -3271,8 +3327,26 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
                         } else if (error.text.startsWith("FLOOD_WAIT")) {
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
-                        } else if (error.code != -1000) {
+                        } else if (error.text.contains("API_ID_PUBLISHED_FLOOD") || error.text.contains("API_ID_INVALID") || error.text.contains("API_HASH_INVALID")) {
+                            // Это и был настоящий отказ в собранном APK: BuildVars.APP_ID = 4
+                            // (официальный api_id Telegram Android) при своей подписи.
+                            // Сервер отвечает 420 API_ID_PUBLISHED_FLOOD, а ветки для
+                            // auth.sendCode в AlertsCreator.processError нет — ответ
+                            // молча терялся, экран оставался без кода и без ошибки.
+                            GhostLog.e("auth.sendCode rejected code=" + error.code + " " + error.text + " api_id=" + BuildVars.APP_ID + " — нужна своя пара api_id/api_hash (my.telegram.org)");
+                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.LoginApiIdInvalid));
+                        } else if (error.code == -1000 || error.text.isEmpty()) {
+                            // -1000 = запрос отменён нативным tgnet (cleanup() перед sendCode,
+                            // сеть недоступна под VPN, DC так и не ответил). Раньше эта ветка
+                            // молча проглатывалась: стрелка крутилась, экрана кода не было.
+                            GhostLog.e("auth.sendCode aborted locally code=" + error.code + " text='" + error.text + "' phone=" + maskPhone(phone));
+                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.LoginNoCodeReceived));
+                        } else {
+                            // Остальные серверные ошибки: processError ничего не знает про
+                            // auth.sendCode, поэтому показываем текст сами — тихих отказов больше нет.
+                            GhostLog.e("auth.sendCode server error " + error.code + " " + error.text + " phone=" + maskPhone(phone));
                             AlertsCreator.processError(currentAccount, error, LoginActivity.this, req, phoneInputData.phoneNumber);
+                            needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
                         }
                     }
                 }
@@ -3281,6 +3355,40 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized);
             needShowProgress(reqId);
+            scheduleSendCodeWatchdog(reqId, phone);
+        }
+
+        private Runnable sendCodeWatchdog;
+
+        /**
+         * Вотчап на 45 с на сам auth.sendCode: tgnet держит запрос в runningRequests и
+         * не вызывает onComplete, если сеть считается недоступной
+         * (!networkAvailable || connectionToken == 0) либо DC молчит — типично под
+         * VPN/прокси и при смене DC. Без него стрелка крутится бесконечно.
+         */
+        private void scheduleSendCodeWatchdog(int reqId, String phone) {
+            cancelSendCodeWatchdog();
+            sendCodeWatchdog = () -> {
+                sendCodeWatchdog = null;
+                if (progressRequestId != reqId || getParentActivity() == null) {
+                    return;
+                }
+                GhostLog.e("NO ANSWER for auth.sendCode reqId=" + reqId + " phone=" + maskPhone(phone) + " after 45 s, dc=" + ConnectionsManager.getInstance(currentAccount).getCurrentDatacenterId() + " connState=" + ConnectionsManager.getInstance(currentAccount).getConnectionState());
+                nextPressed = false;
+                isRequestingFirebaseSms = false;
+                cancelIntegrityTimeout();
+                needHideProgress(false);
+                ConnectionsManager.getInstance(currentAccount).cancelRequest(reqId, true);
+                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString(R.string.LoginNoCodeReceived));
+            };
+            AndroidUtilities.runOnUIThread(sendCodeWatchdog, 45000);
+        }
+
+        private void cancelSendCodeWatchdog() {
+            if (sendCodeWatchdog != null) {
+                AndroidUtilities.cancelRunOnUIThread(sendCodeWatchdog);
+                sendCodeWatchdog = null;
+            }
         }
 
         private boolean numberFilled;

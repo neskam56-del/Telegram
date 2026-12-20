@@ -30,6 +30,19 @@ public class GhostModeManager {
             return false;
         }
 
+        // Никогда не блокируем запросы авторизации: sendRequestInternal при true
+        // просто выходит без вызова onComplete, то есть любой заблокированный
+        // auth.* = вечный спиннер на экране входа (auth.sendCode, auth.resendCode,
+        // auth.requestFirebaseSms, auth.importBotAuthorization и т.д.).
+        if (object.getClass().getName().startsWith("org.telegram.tgnet.TLRPC$TL_auth")) {
+            return false;
+        }
+        if (object instanceof TL_account.sendChangePhoneCode
+                || object instanceof TL_account.getPassword
+                || object instanceof TL_account.acceptAuthorization) {
+            return false;
+        }
+
         // Блокируем отправку "прочитано" 
         if (GhostConfig.hideReadReceipts) {
             if (object instanceof TLRPC.TL_messages_readHistory) {

@@ -40,6 +40,8 @@
     <string name="SentSmsCodeTitle">Введите код</string>
     <string name="OpenFragment">Перейти к Fragment</string>
     <string name="SentCallCode">Наш робот звонит на номер **%1$s**.\n\nОтвечать на звонок не требуется, Telegram автоматически получит код для входа.</string>
+    <string name="LoginNoCodeReceived">Сервер Telegram не ответил на запрос кода. Проверьте VPN или прокси и попробуйте снова. Если повторяется — отключите и включите прокси: возможно, дата-центр недоступен.</string>
+    <string name="LoginApiIdInvalid">Эта сборка использует идентификатор API, который Telegram заблокировал (API_ID_PUBLISHED_FLOOD). Зарегистрируйте собственный api_id и api_hash на my.telegram.org, добавьте их в файл API_KEYS и пересоберите приложение.</string>
     <string name="SentCallOnly">Мы звоним Вам по номеру **%1$s**, чтобы продиктовать код.</string>
     <string name="CallText">Telegram позвонит Вам через %1$d:%2$02d</string>
     <string name="SmsText">Мы отправим Вам SMS через %1$d:%2$02d</string>

@@ -424,6 +424,10 @@ public class ConnectionsManager extends BaseController {
 
     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
         if (org.telegram.ghostgram.ghostmode.GhostModeManager.shouldBlockRequest(object)) {
+            // Раньше здесь был тихий выход: onComplete не вызывался никогда, а вызывающий
+            // код (например LoginActivity) продолжал крутить прогресс. Теперь хотя бы
+            // видно, какой запрос был отброшен.
+            org.telegram.ghostgram.GhostLog.e("GhostMode blocked request " + object.getClass().getName() + " — onComplete НЕ будет вызван");
             return;
         }
         final TLObject reqObject;
