@@ -2100,6 +2100,16 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return recordingGuid;
     }
 
+    /** Диалог, в который сейчас записывается голосовое (для Ghost Island). */
+    public long getRecordingDialogId() {
+        return recordDialogId;
+    }
+
+    /** Аккаунт, которому принадлежит активная запись (для Ghost Island). */
+    public int getRecordingAccount() {
+        return recordingCurrentAccount;
+    }
+
     private boolean isNearToSensor(float value) {
         return value < 5.0f && value != proximitySensor.getMaximumRange();
     }

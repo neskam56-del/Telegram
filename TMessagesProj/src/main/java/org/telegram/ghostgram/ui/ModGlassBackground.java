@@ -44,6 +44,7 @@ public final class ModGlassBackground implements Drawable.Callback {
     private int snapshotWidth;
     private int snapshotHeight;
     private int snapshotRevision;
+    private int snapshotBlur = -1;
     private boolean snapshotDark;
     private float pathTopRadius = -1;
     private float pathBottomRadius = -1;
@@ -70,6 +71,15 @@ public final class ModGlassBackground implements Drawable.Callback {
 
     public void draw(Canvas canvas, RectF bounds, float topRadius, float bottomRadius,
                      float alpha, View root, View target) {
+        draw(canvas, bounds, topRadius, bottomRadius, alpha, root, target, ModConfig.glassBlur, ModConfig.glassOpacity);
+    }
+
+    /**
+     * То же стекло, но с собственными силой размытия и плотностью заливки.
+     * Используется Ghost Island, где эти параметры настраиваются отдельно от остального интерфейса.
+     */
+    public void draw(Canvas canvas, RectF bounds, float topRadius, float bottomRadius,
+                     float alpha, View root, View target, int blurPercent, int fillOpacityPercent) {
         if (!rect.equals(bounds) || pathTopRadius != topRadius || pathBottomRadius != bottomRadius) {
             rect.set(bounds);
             pathTopRadius = topRadius;
@@ -90,8 +100,8 @@ public final class ModGlassBackground implements Drawable.Callback {
         }
         canvas.save();
         canvas.clipPath(path);
-        if (ModConfig.isBlurSupported() && !org.telegram.ghostgram.GhostConfig.disableBlur && ModConfig.glassBlur > 0) {
-            prepare(root);
+        if (ModConfig.isBlurSupported() && !org.telegram.ghostgram.GhostConfig.disableBlur && blurPercent > 0) {
+            prepare(root, blurPercent);
             if (blurred != null) {
                 // Координаты обоев неподвижны, при прокрутке меняется только маска панели.
                 float x = 0, y = 0;
@@ -108,7 +118,7 @@ public final class ModGlassBackground implements Drawable.Callback {
             }
         }
         paint.setColor(0xFFFFFFFF);
-        paint.setAlpha(Math.round(255 * ModConfig.glassOpacity / 100f * alpha));
+        paint.setAlpha(Math.round(255 * fillOpacityPercent / 100f * alpha));
         canvas.drawPath(path, paint);
         // 1dp inner top highlight
         shine.setColor(Theme.multAlpha(ModGlassStyle.GLASS_TOP_HIGHLIGHT_COLOR, alpha));
@@ -120,20 +130,25 @@ public final class ModGlassBackground implements Drawable.Callback {
     }
 
     private void prepare(View root) {
+        prepare(root, ModConfig.glassBlur);
+    }
+
+    private void prepare(View root, int blurPercent) {
         int width = root.getWidth();
         int height = root.getRootView().getHeight();
         if (width <= 0 || height <= 0 || released) return;
         int revision = ModConfig.getRevision();
         boolean dark = Theme.isCurrentThemeDark();
         if (!dirty && snapshotWidth == width && snapshotHeight == height
-                && snapshotRevision == revision && snapshotDark == dark) return;
+                && snapshotRevision == revision && snapshotDark == dark && snapshotBlur == blurPercent) return;
         dirty = false;
         snapshotWidth = width;
         snapshotHeight = height;
         snapshotRevision = revision;
         snapshotDark = dark;
+        snapshotBlur = blurPercent;
         final int token = ++generation;
-        final float radius = AndroidUtilities.dpf2(ModGlassStyle.GLASS_BLUR_DP) * (ModConfig.glassBlur / 50f) / 3f;
+        final float radius = AndroidUtilities.dpf2(ModGlassStyle.GLASS_BLUR_DP) * (blurPercent / 50f) / 3f;
         // Снимок маленький; декодирование картинки уже выполняет ModWallpaperManager в фоне.
         owner.post(() -> {
             if (released || token != generation) return;

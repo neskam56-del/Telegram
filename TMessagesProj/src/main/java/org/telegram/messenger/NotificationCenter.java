@@ -387,6 +387,12 @@ public class NotificationCenter {
     public static final int communityPendingRequestsUpdate = totalEvents++;
     public static final int communitySwitchedCollapsed = totalEvents++;
 
+    // Ghostgram: Ghost Island
+    public static final int ghostIslandConfigChanged = totalEvents++;
+    public static final int ghostIslandRefresh = totalEvents++;
+    public static final int ghostUpdateStateChanged = totalEvents++;
+    public static final int ghostUpdateDownloadProgress = totalEvents++;
+
     public static boolean alreadyLogged;
 
     private final SparseArray<ArrayList<NotificationCenterDelegate>> observers = new SparseArray<>();

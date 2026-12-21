@@ -278,6 +278,10 @@ public final class GhostComponents {
         return container;
     }
 
+    public static GhostUI.GhostIconButton iconButton(Context context, GhostIconView.Icon icon, int accent) {
+        return new GhostUI.GhostIconButton(context, icon, accent);
+    }
+
     public static LinearLayout toolbar(Context context, String title, Runnable back, Runnable search) {
         LinearLayout toolbar = horizontal(context);
         toolbar.setMinimumHeight(dp(context, 66));

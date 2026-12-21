@@ -316,6 +316,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private FrameLayout shadowTablet;
     private SizeNotifierFrameLayout backgroundTablet;
     public FrameLayout frameLayout;
+    private org.telegram.ui.ghost.island.GhostIslandController ghostIslandController;
     private FireworksOverlay fireworksOverlay;
     private BottomSheetTabsOverlay bottomSheetTabsOverlay;
     public DrawerLayoutContainer drawerLayoutContainer;
@@ -545,9 +546,35 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (getLastFragment() != null && getLastFragment().getLastStoryViewer() != null) {
                 getLastFragment().getLastStoryViewer().updatePlayingMode();
             }
+            if (ghostIslandController != null) {
+                ghostIslandController.onScreenChanged();
+            }
         });
         actionBarLayout.setDelegate(this);
         Theme.loadWallpaper(true);
+
+        try {
+            org.telegram.ui.ghost.island.GhostIslandConfig.init(this);
+            if (ghostIslandController == null) {
+                ghostIslandController = new org.telegram.ui.ghost.island.GhostIslandController(frameLayout, currentAccount);
+                ghostIslandController.setVisibilityPolicy(this::isGhostIslandSuppressed);
+                ViewCompat.setOnApplyWindowInsetsListener(frameLayout, (v, insets) -> {
+                    try {
+                        androidx.core.graphics.Insets sys = insets.getInsets(
+                                androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                                        | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                        int ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom;
+                        ghostIslandController.setInsets(sys.top, sys.bottom, sys.left, sys.right, ime);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                    return insets;
+                });
+                ViewCompat.requestApplyInsets(frameLayout);
+            }
+        } catch (Throwable e) {
+            FileLog.e("GhostIsland init error", e);
+        }
 
         checkCurrentAccount();
         updateCurrentConnectionState(currentAccount);
@@ -1231,6 +1258,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         checkCurrentAccount();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.activeAccountChanged, account);
+        if (ghostIslandController != null) {
+            ghostIslandController.switchAccount(account);
+        }
         if (AndroidUtilities.isTablet()) {
             layersActionBarLayout.removeAllFragments();
             rightActionBarLayout.removeAllFragments();
@@ -6732,6 +6762,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private Utilities.Callback<Boolean> onPowerSaverCallback;
 
     private void onPowerSaver(boolean applied) {
+        if (ghostIslandController != null) {
+            ghostIslandController.onPowerSaver();
+        }
         if (actionBarLayout == null || !applied || LiteMode.getPowerSaverLevel() >= 100) {
             return;
         }
@@ -6891,6 +6924,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onPause() {
         super.onPause();
+        if (ghostIslandController != null) {
+            ghostIslandController.setAppActive(false);
+        }
         isResumed = false;
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
@@ -7089,6 +7125,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onDestroy() {
         GramWalletStorageAuth.onActivityDestroyed(this);
         PipCoordinator.getInstance().onActivityDestroy(this);
+        if (ghostIslandController != null) {
+            try {
+                ghostIslandController.release();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            ghostIslandController = null;
+        }
         isActive = false;
         activeInstanceCount--;
         if (debugThemeReceiver != null) {
@@ -7256,6 +7300,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         updateCurrentConnectionState(currentAccount);
+        if (ghostIslandController != null) {
+            ghostIslandController.switchAccount(UserConfig.selectedAccount);
+            ghostIslandController.onScreenChanged();
+            ghostIslandController.setAppActive(true);
+        }
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onResume();
         }
@@ -7372,6 +7421,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         AndroidUtilities.setPreferredMaxRefreshRate(getWindow());
         super.onConfigurationChanged(newConfig);
         PipCoordinator.getInstance().onConfigurationChanged(newConfig);
+        if (ghostIslandController != null) {
+            ghostIslandController.onConfigurationChanged();
+        }
         AndroidUtilities.resetTabletFlag();
         invalidateTabletMode();
         checkLayout();
@@ -7412,6 +7464,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         AndroidUtilities.isInMultiwindow = isInMultiWindowMode;
         orientationController.update();
         checkLayout();
+        if (ghostIslandController != null) {
+            ghostIslandController.onConfigurationChanged();
+        }
         super.onMultiWindowModeChanged(isInMultiWindowMode);
     }
 
@@ -8587,8 +8642,73 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
     }
 
+    /** Политика скрытия Ghost Island: авторизация, блокировка, просмотрщики, камера. */
+    private boolean isGhostIslandSuppressed() {
+        try {
+            boolean locked = SharedConfig.appLocked;
+            if (locked && !org.telegram.ui.ghost.island.GhostIslandConfig.showWhileLocked) {
+                return true;
+            }
+            if (passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE) {
+                return true;
+            }
+            for (int i = 0; i < overlayPasscodeViews.size(); i++) {
+                PasscodeView view = overlayPasscodeViews.get(i);
+                if (view != null && view.getVisibility() == View.VISIBLE) {
+                    return true;
+                }
+            }
+            BaseFragment last = getLastFragment();
+            if (last == null) {
+                return true;
+            }
+            if (last instanceof LoginActivity) {
+                return true;
+            }
+            if (last.getFragmentView() != null && last.getFragmentView().getWindowVisibility() != View.VISIBLE) {
+                return true;
+            }
+            if (org.telegram.ui.ghost.island.GhostIslandConfig.hideInSecureScreens) {
+                String name = last.getClass().getSimpleName();
+                if (name.contains("Camera") || name.contains("PhotoEditor")
+                        || name.contains("MediaEdit") || name.contains("Passcode")
+                        || name.contains("Login")) {
+                    return true;
+                }
+            }
+            if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
+                return true;
+            }
+            if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
+                return true;
+            }
+            if (ContentPreviewViewer.hasInstance() && ContentPreviewViewer.getInstance().isVisible()) {
+                return true;
+            }
+            if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
+                return true;
+            }
+            if (org.telegram.ui.ghost.island.GhostIslandConfig.hideOnCallScreen
+                    && VoIPFragment.getInstance() != null) {
+                return true;
+            }
+            if (org.telegram.ui.ghost.island.GhostIslandConfig.hideOnScreenCapture) {
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                if ((lp.flags & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0) {
+                    return true;
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return false;
+    }
+
     public boolean onBackPressed(boolean invoked) {
         if (FloatingDebugController.onBackPressed(invoked)) {
+            return false;
+        }
+        if (invoked && ghostIslandController != null && ghostIslandController.handleBackPressed()) {
             return false;
         }
         if (passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE) {

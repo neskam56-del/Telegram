@@ -4,12 +4,14 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.PorterDuff;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -94,6 +96,85 @@ public final class GhostUI {
         view.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         view.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         return view;
+    }
+
+    /** Rounded text button used inside Ghost Island action rows. */
+    public static class GhostButton extends TextView {
+        private int accent = ACCENT;
+
+        public GhostButton(Context context) {
+            super(context);
+            setGravity(Gravity.CENTER);
+            setTextColor(TEXT);
+            setIncludeFontPadding(false);
+            setSingleLine(true);
+            setClickable(true);
+            setFocusable(true);
+            setMinHeight(0);
+            setMinWidth(0);
+            setPadding(dp(context, 10), 0, dp(context, 10), 0);
+            setColor(ACCENT);
+        }
+
+        public void setColor(int color) {
+            accent = color | 0xFF000000;
+            setBackground(rounded(getContext(), (accent & 0x00FFFFFF) | 0x26000000, 12));
+        }
+
+        public int getAccentColor() {
+            return accent;
+        }
+    }
+
+    /** Circular icon button used for compact island controls. */
+    public static class GhostIconButton extends FrameLayout {
+        private final GhostIconView iconView;
+        private int accent = ACCENT;
+        private boolean active;
+
+        public GhostIconButton(Context context, GhostIconView.Icon icon, int accentColor) {
+            super(context);
+            setClickable(true);
+            setFocusable(true);
+            setClipChildren(false);
+            iconView = new GhostIconView(context, icon == null ? GhostIconView.Icon.GHOST : icon, TEXT);
+            addView(iconView, new FrameLayout.LayoutParams(
+                    dp(context, ICON_SIZE), dp(context, ICON_SIZE), Gravity.CENTER));
+            setColor(accentColor);
+        }
+
+        public void setIcon(GhostIconView.Icon icon, boolean animated) {
+            iconView.setIcon(icon == null ? GhostIconView.Icon.GHOST : icon, animated);
+        }
+
+        public void setColor(int color) {
+            accent = color | 0xFF000000;
+            refreshTint();
+        }
+
+        public void setActive(boolean active) {
+            if (this.active == active) {
+                return;
+            }
+            this.active = active;
+            refreshTint();
+        }
+
+        private void refreshTint() {
+            int tint = active ? 0xFFFFFFFF : accent;
+            iconView.setIconColor(tint);
+            int fill = active ? (accent & 0x00FFFFFF) | 0x40000000
+                    : (accent & 0x00FFFFFF) | 0x1A000000;
+            setBackground(rounded(getContext(), fill, 22));
+        }
+    }
+
+    /** Rounded text action button used by Ghost Island. */
+    public static GhostButton button(Context context, CharSequence text, int accent) {
+        GhostButton button = new GhostButton(context);
+        button.setText(text == null ? "" : text);
+        button.setColor(accent);
+        return button;
     }
 
     public static LinearLayout vertical(Context context) {

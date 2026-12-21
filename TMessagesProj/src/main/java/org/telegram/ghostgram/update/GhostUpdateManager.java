@@ -47,10 +47,15 @@ public final class GhostUpdateManager {
     private static final int STATE_DOWNLOADING = 1;
     private static final int STATE_READY = 2;
     private static final int STATE_ERROR = 3;
+    private static final int STATE_VERIFYING = 4;
 
     private static volatile GhostUpdate pending;
     private static volatile int state = STATE_IDLE;
     private static volatile float progress;
+    private static volatile long downloadedBytes;
+    private static volatile long totalBytes;
+    private static volatile long downloadSpeed;
+    private static volatile long downloadStartedAt;
     private static volatile String error;
     private static volatile boolean cancelRequested;
     private static volatile boolean checking;
@@ -63,8 +68,40 @@ public final class GhostUpdateManager {
         return pending;
     }
 
+    /** 0 = idle, 1 = downloading, 2 = готов к установке, 3 = ошибка. */
+    public static int getState() {
+        return state;
+    }
+
+    public static boolean isChecking() {
+        return checking;
+    }
+
+    public static final int UPDATE_STATE_IDLE = STATE_IDLE;
+    public static final int UPDATE_STATE_DOWNLOADING = STATE_DOWNLOADING;
+    public static final int UPDATE_STATE_READY = STATE_READY;
+    public static final int UPDATE_STATE_ERROR = STATE_ERROR;
+    public static final int UPDATE_STATE_VERIFYING = STATE_VERIFYING;
+
+    private static void notifyState() {
+        AndroidUtilities.runOnUIThread(() ->
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostUpdateStateChanged));
+    }
+
+    private static long lastProgressNotifyMs;
+
+    private static void notifyProgress() {
+        long now = System.currentTimeMillis();
+        if (now - lastProgressNotifyMs < 120L && progress < 1f) {
+            return;
+        }
+        lastProgressNotifyMs = now;
+        AndroidUtilities.runOnUIThread(() ->
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.ghostUpdateDownloadProgress, progress));
+    }
+
     public static boolean isDownloading() {
-        return state == STATE_DOWNLOADING;
+        return state == STATE_DOWNLOADING || state == STATE_VERIFYING;
     }
 
     public static boolean isReady() {
@@ -77,6 +114,18 @@ public final class GhostUpdateManager {
 
     public static float getProgress() {
         return progress;
+    }
+
+    public static long getDownloadedBytes() {
+        return downloadedBytes;
+    }
+
+    public static long getTotalBytes() {
+        return totalBytes;
+    }
+
+    public static long getDownloadSpeed() {
+        return downloadSpeed;
     }
 
     public static String getError() {
@@ -226,6 +275,7 @@ public final class GhostUpdateManager {
                 if (result != null) {
                     pending = result;
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+                    notifyState();
                     if (activity != null && !activity.isFinishing()
                             && (force || result.mandatory || result.versionCode != GhostConfig.ignoredUpdateVersionCode)
                             && !GhostUpdateDialog.isShowing()) {
@@ -233,6 +283,7 @@ public final class GhostUpdateManager {
                     }
                 } else {
                     pending = null;
+                    notifyState();
                     if (showLatestBulletin) {
                         if (didFetch) {
                             showLatest(activity);
@@ -255,7 +306,13 @@ public final class GhostUpdateManager {
         cancelRequested = false;
         error = null;
         progress = 0f;
+        downloadedBytes = 0L;
+        totalBytes = 0L;
+        downloadSpeed = 0L;
+        downloadStartedAt = System.currentTimeMillis();
         state = STATE_DOWNLOADING;
+        lastProgressNotifyMs = 0L;
+        notifyState();
         new Thread(() -> {
             final File tmp = new File(target.getAbsolutePath() + ".part");
             try {
@@ -276,6 +333,7 @@ public final class GhostUpdateManager {
                         throw new IOException("HTTP " + code);
                     }
                     int total = conn.getContentLength();
+                    totalBytes = Math.max(0, total);
                     long read = 0;
                     try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
                         byte[] buffer = new byte[16384];
@@ -286,8 +344,18 @@ public final class GhostUpdateManager {
                             }
                             out.write(buffer, 0, count);
                             read += count;
+                            downloadedBytes = read;
+                            long elapsed = System.currentTimeMillis() - downloadStartedAt;
+                            if (elapsed > 200) {
+                                long instant = Math.round(read * 1000d / elapsed);
+                                downloadSpeed = downloadSpeed == 0 ? instant
+                                        : Math.round(downloadSpeed * 0.7d + instant * 0.3d);
+                            }
                             if (total > 0) {
                                 progress = Math.min(0.99f, read / (float) total);
+                                notifyProgress();
+                            } else {
+                                notifyProgress();
                             }
                         }
                         out.flush();
@@ -298,6 +366,8 @@ public final class GhostUpdateManager {
                 if (cancelRequested) {
                     throw new IOException("cancelled");
                 }
+                state = STATE_VERIFYING;
+                notifyState();
                 if (TextUtils.isEmpty(update.sha256)) {
                     throw new IOException("В манифесте не указан sha256");
                 }
@@ -305,11 +375,18 @@ public final class GhostUpdateManager {
                 if (actual == null || !actual.equalsIgnoreCase(update.sha256.trim())) {
                     throw new IOException("SHA-256 не совпадает");
                 }
+                if (cancelRequested) {
+                    throw new IOException("cancelled");
+                }
                 if (!tmp.renameTo(target)) {
                     throw new IOException("Не удалось сохранить APK");
                 }
                 progress = 1f;
+                if (totalBytes > 0) downloadedBytes = totalBytes;
+                downloadSpeed = 0L;
                 state = STATE_READY;
+                notifyState();
+                notifyProgress();
             } catch (Throwable e) {
                 if (tmp.exists()) {
                     tmp.delete();
@@ -322,6 +399,8 @@ public final class GhostUpdateManager {
                     error = e.getMessage() == null ? "Не удалось скачать обновление" : e.getMessage();
                     state = STATE_ERROR;
                 }
+                downloadSpeed = 0L;
+                notifyState();
             }
         }, "ghostgram-update-download").start();
     }
@@ -351,6 +430,10 @@ public final class GhostUpdateManager {
             installLaunchedAt = System.currentTimeMillis();
             state = STATE_IDLE;
             progress = 0f;
+            downloadedBytes = 0L;
+            totalBytes = 0L;
+            downloadSpeed = 0L;
+            notifyState();
         }
         return opened;
     }
@@ -372,6 +455,10 @@ public final class GhostUpdateManager {
             state = STATE_IDLE;
             error = null;
             progress = 0f;
+            downloadedBytes = 0L;
+            totalBytes = 0L;
+            downloadSpeed = 0L;
+            notifyState();
         }
     }
 

@@ -262,6 +262,9 @@ public class GhostgramSettingsActivity extends BaseFragment {
                     GhostConfig.ghostUiAnimations = checked;
                     GhostConfig.saveConfig();
                 });
+        addRow(uiGroup, context, GhostIconView.Icon.GHOST, "Ghost Island",
+                "Интерактивная капсула активности", null,
+                () -> presentFragment(new org.telegram.ui.ghost.island.GhostIslandSettingsFragment()));
         content.addView(uiGroup, full());
 
         content.addView(GhostComponents.sectionCompact(context, "ПРИЛОЖЕНИЕ"), full());

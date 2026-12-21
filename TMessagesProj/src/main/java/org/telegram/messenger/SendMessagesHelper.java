@@ -9227,6 +9227,115 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return delayedMessages.get(location);
     }
 
+    /** Описание активной исходящей загрузки для Ghost Island (только чтение). */
+    public static final class IslandUploadInfo {
+        public String key;
+        public String location;
+        public String fileName;
+        public long dialogId;
+        public MessageObject messageObject;
+        public boolean video;
+        public boolean encrypted;
+        public long totalSize;
+        public boolean canCancel;
+    }
+
+    /**
+     * Снимок активных исходящих загрузок файлов/видео. Одно событие на сообщение:
+     * технические миниатюры и обложки не попадают в список отдельными событиями.
+     */
+    public ArrayList<IslandUploadInfo> getIslandUploads() {
+        ArrayList<IslandUploadInfo> result = new ArrayList<>();
+        HashMap<Integer, IslandUploadInfo> byMessage = new HashMap<>();
+        HashMap<String, IslandUploadInfo> byLocation = new HashMap<>();
+        try {
+            for (HashMap.Entry<String, ArrayList<DelayedMessage>> entry : delayedMessages.entrySet()) {
+                String location = entry.getKey();
+                if (TextUtils.isEmpty(location) || location.startsWith("group_") || location.startsWith("http")) {
+                    continue;
+                }
+                ArrayList<DelayedMessage> list = entry.getValue();
+                if (list == null || list.isEmpty()) continue;
+                DelayedMessage message = list.get(0);
+                if (message == null || message.scheduled) continue;
+                MessageObject object = null;
+                if (message.type == 4) {
+                    if (message.messageObjects != null && !message.messageObjects.isEmpty()) {
+                        object = message.messageObjects.get(0);
+                    }
+                } else {
+                    object = message.obj;
+                }
+                if (object == null) continue;
+                int id = object.getId();
+                if (id == 0) id = System.identityHashCode(object);
+                IslandUploadInfo info = byMessage.get(id);
+                String canonical = object.messageOwner != null ? object.messageOwner.attachPath : null;
+                if (info == null) {
+                    info = new IslandUploadInfo();
+                    info.key = "upload:" + id;
+                    info.location = location;
+                    info.dialogId = message.peer;
+                    info.messageObject = object;
+                    info.encrypted = message.encryptedChat != null || message.sendEncryptedRequest != null;
+                    info.canCancel = true;
+                    TLRPC.Document document = object.getDocument();
+                    if (document != null) {
+                        info.fileName = FileLoader.getDocumentFileName(document);
+                        info.totalSize = document.size;
+                        info.video = object.isVideo() || (document.mime_type != null && document.mime_type.startsWith("video/"));
+                    }
+                    if (TextUtils.isEmpty(info.fileName)) {
+                        info.fileName = new File(location).getName();
+                    }
+                    if (TextUtils.isEmpty(info.fileName)) {
+                        info.fileName = "Файл";
+                    }
+                    if (info.totalSize <= 0) {
+                        try {
+                            File f = new File(location);
+                            if (f.exists()) info.totalSize = f.length();
+                        } catch (Throwable ignore) {
+                        }
+                    }
+                    byMessage.put(id, info);
+                    result.add(info);
+                } else {
+                    // Предпочитаем основной файл, а не техническую обложку/миниатюру.
+                    boolean primary = canonical != null && canonical.equals(location);
+                    if (primary) {
+                        info.location = location;
+                    }
+                }
+                byLocation.put(location, info);
+            }
+            // Если для сообщения не нашли attachPath, берём первый location, который реально совпал.
+            for (IslandUploadInfo info : result) {
+                if (info.location == null) {
+                    for (HashMap.Entry<String, IslandUploadInfo> e : byLocation.entrySet()) {
+                        if (e.getValue() == info) {
+                            info.location = e.getKey();
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return result;
+    }
+
+    public IslandUploadInfo findIslandUpload(String location) {
+        if (location == null) return null;
+        for (IslandUploadInfo info : getIslandUploads()) {
+            if (location.equals(info.location)) {
+                return info;
+            }
+        }
+        return null;
+    }
+
     public long getNextRandomId() {
         long val = 0;
         while (val == 0) {
