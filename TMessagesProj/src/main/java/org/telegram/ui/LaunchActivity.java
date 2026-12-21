@@ -952,14 +952,18 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 window.setAttributes(params);
             }
         } catch (Throwable error) {
-            startupCrashDialog = null;
+            dismissStartupCrashDialog();
             Log.e("GhostgramCrash", "Unable to show saved stack trace", error);
         }
     }
 
     private void dismissStartupCrashDialog() {
         if (startupCrashDialog != null) {
-            startupCrashDialog.dismiss();
+            try {
+                startupCrashDialog.dismiss();
+            } catch (Throwable error) {
+                Log.e("GhostgramCrash", "Unable to dismiss saved stack trace", error);
+            }
             startupCrashDialog = null;
         }
     }
@@ -8730,16 +8734,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
     }
 
-    private void updateGhostIslandInsets(androidx.core.view.WindowInsetsCompat insets) {
+    private void updateGhostIslandInsets(WindowInsets insets) {
         if (insets == null || ghostIslandController == null) {
             return;
         }
-        androidx.core.graphics.Insets sys = insets.getInsets(
-                androidx.core.view.WindowInsetsCompat.Type.systemBars()
-                        | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-        int ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom;
-        runGhostIslandSafely("insets", () ->
-                ghostIslandController.setInsets(sys.top, sys.bottom, sys.left, sys.right, ime));
+        runGhostIslandSafely("insets", () -> {
+            androidx.core.view.WindowInsetsCompat compat = androidx.core.view.WindowInsetsCompat
+                    .toWindowInsetsCompat(insets, frameLayout);
+            androidx.core.graphics.Insets sys = compat.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            int ime = compat.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom;
+            ghostIslandController.setInsets(sys.top, sys.bottom, sys.left, sys.right, ime);
+        });
     }
 
     /** Политика скрытия Ghost Island: авторизация, блокировка, просмотрщики, камера. */
@@ -9749,9 +9756,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         @Override
         public WindowInsets dispatchApplyWindowInsets(WindowInsets insets) {
-            if (ghostIslandController != null) {
-                updateGhostIslandInsets(androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets, this));
-            }
+            updateGhostIslandInsets(insets);
             return AndroidUtilities.fixedDispatchApplyWindowInsets(insets, this);
         }
     }
