@@ -160,6 +160,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
     private int musicPaletteColor;
     @Nullable
     private Path backgroundPath;
+    private boolean backgroundFailed;
 
     public GhostIslandView(Context context) {
         super(context);
@@ -1151,12 +1152,17 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (glass == null) {
-            glass = new ModGlassBackground(this);
+        try {
+            if (glass == null) {
+                glass = new ModGlassBackground(this);
+            }
+            glass.invalidate();
+            updateAnimatedDrawableState();
+            syncActiveState();
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland attach error", t);
+            glass = null;
         }
-        glass.invalidate();
-        updateAnimatedDrawableState();
-        syncActiveState();
     }
 
     @Override
@@ -1177,7 +1183,14 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        drawIslandBackground(canvas);
+        if (!backgroundFailed) {
+            try {
+                drawIslandBackground(canvas);
+            } catch (Throwable t) {
+                backgroundFailed = true;
+                FileLog.e("GhostIsland draw error", t);
+            }
+        }
         super.dispatchDraw(canvas);
     }
 

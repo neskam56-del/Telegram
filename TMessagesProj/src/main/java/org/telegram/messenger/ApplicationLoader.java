@@ -28,6 +28,7 @@ import android.os.Handler;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.telephony.TelephonyManager;
+import android.util.Log;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
@@ -47,6 +48,8 @@ import org.telegram.ui.IUpdateLayout;
 import org.telegram.ui.LauncherIconController;
 
 import java.io.File;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.Locale;
 
 public class ApplicationLoader extends Application {
@@ -78,9 +81,71 @@ public class ApplicationLoader extends Application {
     private static IMapsProvider mapsProvider;
     private static ILocationServiceProvider locationServiceProvider;
 
+    private static final String CRASH_PREFS = "ghostgram_crash_reports";
+    private static final String CRASH_REPORT_KEY = "last_uncaught_stack_trace";
+    private static boolean crashHandlerInstalled;
+
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        installCrashHandler(base);
+    }
+
+    private static void installCrashHandler(Context context) {
+        if (crashHandlerInstalled) {
+            return;
+        }
+        crashHandlerInstalled = true;
+        Context application = context.getApplicationContext();
+        final Context reportContext = application != null ? application : context;
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                StringWriter stackTrace = new StringWriter();
+                PrintWriter writer = new PrintWriter(stackTrace);
+                writer.println("Thread: " + thread.getName());
+                throwable.printStackTrace(writer);
+                writer.flush();
+                reportContext.getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(CRASH_REPORT_KEY, stackTrace.toString())
+                        .commit();
+            } catch (Throwable error) {
+                Log.e("GhostgramCrash", "Unable to save uncaught stack trace", error);
+            }
+            if (previous != null) {
+                previous.uncaughtException(thread, throwable);
+            } else {
+                throw new RuntimeException(throwable);
+            }
+        });
+    }
+
+    public static String getPendingCrashReport(Context context) {
+        if (context == null) {
+            return null;
+        }
+        try {
+            return context.getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .getString(CRASH_REPORT_KEY, null);
+        } catch (Throwable error) {
+            Log.e("GhostgramCrash", "Unable to read saved stack trace", error);
+            return null;
+        }
+    }
+
+    public static void clearPendingCrashReport(Context context) {
+        if (context == null) {
+            return;
+        }
+        try {
+            context.getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(CRASH_REPORT_KEY)
+                    .apply();
+        } catch (Throwable error) {
+            Log.e("GhostgramCrash", "Unable to clear saved stack trace", error);
+        }
     }
 
     public static ILocationServiceProvider getLocationServiceProvider() {

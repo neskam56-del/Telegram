@@ -103,40 +103,52 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
         @Override
         public void run() {
             tickerRunning = false;
-            if (!started || released) return;
-            refreshPolicy();
-            int activeCategories = activeTickerCategories();
-            for (int i = 0; i < adapters.size(); i++) {
-                IslandAdapter adapter = adapters.get(i);
-                if ((activeCategories & adapter.getCategory()) == 0) continue;
-                try {
-                    adapter.onTick();
-                } catch (Throwable t) {
-                    FileLog.e(t);
+            try {
+                if (!started || released) return;
+                refreshPolicy();
+                int activeCategories = activeTickerCategories();
+                for (int i = 0; i < adapters.size(); i++) {
+                    IslandAdapter adapter = adapters.get(i);
+                    if ((activeCategories & adapter.getCategory()) == 0) continue;
+                    try {
+                        adapter.onTick();
+                    } catch (Throwable t) {
+                        FileLog.e(t);
+                    }
                 }
+                startTickerIfNeeded();
+            } catch (Throwable t) {
+                FileLog.e("GhostIsland ticker error", t);
             }
-            startTickerIfNeeded();
         }
     };
 
     private final View.OnLayoutChangeListener islandLayoutListener = (v, left, top, right, bottom,
                                                                    oldLeft, oldTop, oldRight, oldBottom) -> {
-        if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
-            positionQueueBadge();
+        try {
+            if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
+                positionQueueBadge();
+            }
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland layout error", t);
         }
     };
 
     private final View.OnLayoutChangeListener hostLayoutListener = (v, left, top, right, bottom,
                                                                   oldLeft, oldTop, oldRight, oldBottom) -> {
-        int width = right - left;
-        int height = bottom - top;
-        if (width != availableWidth) {
-            availableWidth = width;
-            if (island != null) {
-                applySizeAndPosition();
+        try {
+            int width = right - left;
+            int height = bottom - top;
+            if (width != availableWidth) {
+                availableWidth = width;
+                if (island != null) {
+                    applySizeAndPosition();
+                }
             }
+            positionQueueBadge();
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland layout error", t);
         }
-        positionQueueBadge();
     };
 
     public GhostIslandController(FrameLayout host, int account) {
@@ -244,22 +256,34 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
 
     /** Вызывается при смене фрагмента/экрана; политика пересчитывается по запросу ticker'а. */
     public void onScreenChanged() {
-        refreshPolicy();
+        try {
+            refreshPolicy();
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland screen error", t);
+        }
     }
 
     public void onPowerSaver() {
-        if (island != null) {
-            island.onGhostIslandConfigChanged();
-            render(false);
+        try {
+            if (island != null) {
+                island.onGhostIslandConfigChanged();
+                render(false);
+            }
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland powerSaver error", t);
         }
     }
 
     public void onConfigurationChanged() {
-        availableWidth = host.getWidth() > 0 ? host.getWidth()
-                : context.getResources().getDisplayMetrics().widthPixels;
-        safeTop = Math.max(safeTop, AndroidUtilities.statusBarHeight);
-        if (island != null) {
-            applySizeAndPosition();
+        try {
+            availableWidth = host.getWidth() > 0 ? host.getWidth()
+                    : context.getResources().getDisplayMetrics().widthPixels;
+            safeTop = Math.max(safeTop, AndroidUtilities.statusBarHeight);
+            if (island != null) {
+                applySizeAndPosition();
+            }
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland configuration error", t);
         }
     }
 
@@ -290,41 +314,50 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
 
     private void startInternal() {
         if (started || released || !GhostIslandConfig.enabled) return;
-        started = true;
-        expansionScrim = new View(context);
-        expansionScrim.setBackgroundColor(0x10000000);
-        expansionScrim.setVisibility(View.GONE);
-        expansionScrim.setOnClickListener(v -> {
-            if (island != null && island.isExpanded()) {
-                island.setExpanded(false, true);
+        try {
+            started = true;
+            expansionScrim = new View(context);
+            expansionScrim.setBackgroundColor(0x10000000);
+            expansionScrim.setVisibility(View.GONE);
+            expansionScrim.setOnClickListener(v -> {
+                if (island != null && island.isExpanded()) {
+                    island.setExpanded(false, true);
+                }
+            });
+            host.addView(expansionScrim, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            island = new GhostIslandView(context);
+            island.setCallback(this);
+            island.setVisibility(View.GONE);
+            island.setAlpha(0f);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            host.addView(island, lp);
+            island.addOnLayoutChangeListener(islandLayoutListener);
+            queueBadge = createQueueBadge();
+            queueBadge.setVisibility(View.GONE);
+            host.addView(queueBadge);
+            for (IslandAdapter adapter : adapters) {
+                try {
+                    adapter.start(account);
+                    adapter.requestCurrentState();
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
             }
-        });
-        host.addView(expansionScrim, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        island = new GhostIslandView(context);
-        island.setCallback(this);
-        island.setVisibility(View.GONE);
-        island.setAlpha(0f);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        host.addView(island, lp);
-        island.addOnLayoutChangeListener(islandLayoutListener);
-        queueBadge = createQueueBadge();
-        queueBadge.setVisibility(View.GONE);
-        host.addView(queueBadge);
-        for (IslandAdapter adapter : adapters) {
+            adjustTelegramPanels();
+            refreshPolicy();
+            render(false);
+        } catch (Throwable t) {
+            FileLog.e("GhostIsland start error", t);
             try {
-                adapter.start(account);
-                adapter.requestCurrentState();
-            } catch (Throwable t) {
-                FileLog.e(t);
+                stopInternal();
+            } catch (Throwable cleanupError) {
+                FileLog.e("GhostIsland cleanup error", cleanupError);
             }
         }
-        adjustTelegramPanels();
-        refreshPolicy();
-        render(false);
     }
 
     private void stopInternal() {

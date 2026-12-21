@@ -537,7 +537,11 @@ public class GhostIslandConfig {
         AndroidUtilities.runOnUIThread(() -> {
             for (Listener listener : listeners) {
                 if (listener != null) {
-                    listener.onGhostIslandConfigChanged();
+                    try {
+                        listener.onGhostIslandConfigChanged();
+                    } catch (Throwable t) {
+                        FileLog.e("GhostIsland config listener error", t);
+                    }
                 }
             }
             if (NotificationCenter.getGlobalInstance() != null) {
