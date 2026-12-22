@@ -1484,14 +1484,22 @@ public class GhostIslandSettingsFragment extends BaseFragment implements GhostIs
                     try { progress.dismiss(); } catch (Throwable ignore) {}
                     if (isFinishing()) return;
                     if (!image) {
-                        deleteInternalFile(GhostIslandConfig.customFontUri);
+                        // Новый файл может занять путь старого (то же расширение) — не удалять его.
+                        if (!path.equals(GhostIslandConfig.customFontUri)) {
+                            deleteInternalFile(GhostIslandConfig.customFontUri);
+                        }
                         GhostIslandConfig.customFontUri = path;
                     } else if (baseName.startsWith("ghost_island_icon_")) {
                         String key = baseName.substring("ghost_island_icon_".length());
-                        deleteInternalFile(GhostIslandConfig.getIconOverride(key));
+                        String oldIcon = GhostIslandConfig.getIconOverride(key);
+                        if (!path.equals(oldIcon)) {
+                            deleteInternalFile(oldIcon);
+                        }
                         GhostIslandConfig.setIconOverride(key, path);
                     } else {
-                        deleteInternalFile(GhostIslandConfig.backgroundUri);
+                        if (!path.equals(GhostIslandConfig.backgroundUri)) {
+                            deleteInternalFile(GhostIslandConfig.backgroundUri);
+                        }
                         GhostIslandConfig.backgroundUri = path;
                     }
                     GhostIslandConfig.save();

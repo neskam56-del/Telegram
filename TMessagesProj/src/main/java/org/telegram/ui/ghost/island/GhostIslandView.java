@@ -147,10 +147,13 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
     @Nullable
     private Drawable customBackground;
     private String customBackgroundPath;
+    private long customBackgroundStamp;
+    private int customBackgroundBlur = -1;
     private int backgroundGeneration;
     @Nullable
     private Bitmap customIconBitmap;
     private String customIconPath;
+    private long customIconStamp;
     private int customIconGeneration;
     @Nullable
     private Typeface customTypeface;
@@ -389,6 +392,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         if (groupChanged || next == null) {
             customIconBitmap = null;
             customIconPath = null;
+            customIconStamp = 0L;
             customIconGeneration++;
         }
         boolean changed = configDirty || !isSameContent(event, next);
@@ -473,6 +477,9 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
             GhostIslandMedia.setAnimatedRunning(customBackground, false);
             customBackground = null;
         }
+        customBackgroundPath = null;
+        customBackgroundStamp = 0L;
+        customBackgroundBlur = -1;
         backgroundGeneration++;
         customIconGeneration++;
         avatarView.clearImage();
@@ -480,6 +487,8 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         avatarDrawable = null;
         avatarSubject = null;
         customIconBitmap = null;
+        customIconPath = null;
+        customIconStamp = 0L;
         musicPaletteSource = null;
         event = null;
         callback = null;
@@ -671,27 +680,39 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
     private void reloadCustomBackground() {
         String path = GhostIslandConfig.backgroundUri;
         if (TextUtils.isEmpty(path)) {
+            if (customBackground != null) {
+                GhostIslandMedia.setAnimatedRunning(customBackground, false);
+            }
             customBackground = null;
             customBackgroundPath = null;
+            customBackgroundStamp = 0L;
+            customBackgroundBlur = -1;
             backgroundGeneration++;
             return;
         }
-        if (path.equals(customBackgroundPath)) {
+        java.io.File file = new java.io.File(path);
+        long stamp = file.lastModified();
+        int blur = GhostIslandConfig.backgroundBlurPercent;
+        if (customBackground != null && path.equals(customBackgroundPath)
+                && stamp == customBackgroundStamp && blur == customBackgroundBlur) {
             return;
         }
         customBackgroundPath = path;
+        customBackgroundStamp = stamp;
+        customBackgroundBlur = blur;
         final int generation = ++backgroundGeneration;
         final String requested = path;
-        final int blur = GhostIslandConfig.backgroundBlurPercent;
+        final long requestedStamp = stamp;
+        final int requestedBlur = blur;
         Utilities.globalQueue.postRunnable(() -> {
             Drawable drawable = GhostIslandMedia.loadDrawable(ctx, requested, 720);
-            if (drawable instanceof android.graphics.drawable.BitmapDrawable && blur > 0) {
+            if (drawable instanceof android.graphics.drawable.BitmapDrawable && requestedBlur > 0) {
                 try {
                     Bitmap bitmap = ((android.graphics.drawable.BitmapDrawable) drawable).getBitmap();
                     if (bitmap != null && !bitmap.isRecycled()) {
                         Bitmap mutable = bitmap.copy(Bitmap.Config.ARGB_8888, true);
                         if (mutable != null) {
-                            Utilities.stackBlurBitmap(mutable, Math.max(1, Math.round(blur * 0.08f)));
+                            Utilities.stackBlurBitmap(mutable, Math.max(1, Math.round(requestedBlur * 0.08f)));
                             drawable = new android.graphics.drawable.BitmapDrawable(ctx.getResources(), mutable);
                         }
                     }
@@ -701,8 +722,15 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
             }
             final Drawable ready = drawable;
             AndroidUtilities.runOnUIThread(() -> {
-                if (generation == backgroundGeneration && requested.equals(customBackgroundPath)) {
+                if (releasedView()) return;
+                if (generation == backgroundGeneration && requested.equals(customBackgroundPath)
+                        && requestedStamp == customBackgroundStamp && requestedBlur == customBackgroundBlur) {
+                    if (customBackground != null && customBackground != ready) {
+                        GhostIslandMedia.setAnimatedRunning(customBackground, false);
+                    }
                     customBackground = ready;
+                    // Новый баннер мог быть выбран после прошлой ошибки отрисовки.
+                    backgroundFailed = false;
                     updateAnimatedDrawableState();
                     invalidate();
                 }
@@ -718,21 +746,27 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
             if (customIconBitmap != null) {
                 customIconBitmap = null;
                 customIconPath = null;
+                customIconStamp = 0L;
                 customIconGeneration++;
                 refreshVisibility();
             }
             return;
         }
-        if (path.equals(customIconPath)) {
+        long stamp = new java.io.File(path).lastModified();
+        if (customIconBitmap != null && path.equals(customIconPath) && stamp == customIconStamp) {
             return;
         }
         customIconPath = path;
+        customIconStamp = stamp;
         final int generation = ++customIconGeneration;
         final String requested = path;
+        final long requestedStamp = stamp;
         Utilities.globalQueue.postRunnable(() -> {
             final Bitmap bitmap = GhostIslandMedia.loadBitmap(ctx, requested, 128);
             AndroidUtilities.runOnUIThread(() -> {
-                if (generation == customIconGeneration && requested.equals(customIconPath)) {
+                if (releasedView()) return;
+                if (generation == customIconGeneration && requested.equals(customIconPath)
+                        && requestedStamp == customIconStamp) {
                     customIconBitmap = bitmap;
                     refreshVisibility();
                 }
@@ -744,6 +778,8 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         boolean run = showing && isAttachedToWindow() && getWindowVisibility() == VISIBLE
                 && !GhostIslandConfig.powerSaving();
         if (customBackground != null) {
+            // Статичный баннер не зависит от powerSaving: он и так не анимируется,
+            // setAnimatedRunning для BitmapDrawable — no-op.
             GhostIslandMedia.setAnimatedRunning(customBackground, run);
         }
     }
@@ -1183,6 +1219,12 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        // Анимированный баннер (GIF/WebP) сам по себе не инвалидирует view:
+        // планируем следующий кадр, пока анимация запущена.
+        if (customBackground instanceof android.graphics.drawable.Animatable
+                && ((android.graphics.drawable.Animatable) customBackground).isRunning()) {
+            postInvalidateOnAnimation();
+        }
         if (!backgroundFailed) {
             try {
                 drawIslandBackground(canvas);
@@ -1205,9 +1247,10 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         boolean glassStyle = GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_GLASS;
         boolean glassActive = glassStyle && ModConfig.isGlassActive() && glass != null;
         if (customBackground != null) {
+            // Свой баннер — базовый слой капсулы: стекло и заливка не рисуются поверх,
+            // иначе картинка полностью перекрывается обоями/белой заливкой.
             drawCustomBackground(canvas, width, height, radius);
-        }
-        if (glassActive) {
+        } else if (glassActive) {
             glass.draw(canvas, glassRect, radius, radius, 1f, this, column,
                     GhostIslandConfig.powerSaving() ? 0 : GhostIslandConfig.blurPercent,
                     GhostIslandConfig.fillPercent);
@@ -1221,9 +1264,6 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 fillAlpha = GhostIslandConfig.fillPercent / 100f;
             } else {
                 fillAlpha = Math.max(0.15f, GhostIslandConfig.fillPercent / 100f);
-            }
-            if (customBackground != null) {
-                fillAlpha *= 0.35f;
             }
             fillPaint.setColor(Theme.multAlpha(fill, fillAlpha));
             canvas.drawRoundRect(glassRect, radius, radius, fillPaint);

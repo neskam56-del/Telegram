@@ -19,6 +19,7 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import org.telegram.ghostgram.ModConfig;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.LaunchActivity;
@@ -37,7 +38,7 @@ import java.util.Set;
  * снимает подписки и удаляет view, но сохраняет возможность включить обратно
  * без перезапуска клиента.
  */
-public final class GhostIslandController implements GhostIslandView.Callback, GhostIslandConfig.Listener {
+public final class GhostIslandController implements GhostIslandView.Callback, GhostIslandConfig.Listener, ModConfig.Listener {
 
     public interface VisibilityPolicy {
         boolean isSuppressed();
@@ -162,6 +163,7 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
                 : context.getResources().getDisplayMetrics().widthPixels;
 
         GhostIslandConfig.addListener(this);
+        ModConfig.addListener(this);
         host.addOnLayoutChangeListener(hostLayoutListener);
         registerAdapters();
         if (GhostIslandConfig.enabled) {
@@ -417,6 +419,7 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
         released = true;
         stopInternal();
         GhostIslandConfig.removeListener(this);
+        ModConfig.removeListener(this);
         host.removeOnLayoutChangeListener(hostLayoutListener);
         adapters.clear();
         visibilityPolicy = null;
@@ -436,6 +439,13 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
     }
 
     // ======================================================= конфигурация
+
+    @Override
+    public void onModConfigChanged() {
+        // Liquid Glass включили/выключили в настройках мода — перерисовать капсулу.
+        if (released || island == null) return;
+        island.applyConfig();
+    }
 
     @Override
     public void onGhostIslandConfigChanged() {
