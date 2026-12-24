@@ -528,6 +528,11 @@ public final class GhostUpdateManager {
         if (update == null || update.versionCode <= 0 || TextUtils.isEmpty(update.apkUrl)) {
             return null;
         }
+        // В манифесте воркера и в теге релиза (v73015) лежит APP_VERSION_CODE (73015),
+        // а реальный versionCode APK собирается в TMessagesProj_App/build.gradle:
+        // code * 10 + abiVersionCode (для afat = 9) -> 730159. Сравниваем в том же
+        // масштабе, что и PackageInfo.versionCode из installedVersionCode().
+        update.versionCode = update.versionCode * 10 + 9;
         return update.versionCode > installedVersionCode() ? update : null;
     }
 
