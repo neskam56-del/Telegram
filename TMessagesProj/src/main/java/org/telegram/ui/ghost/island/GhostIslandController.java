@@ -292,7 +292,6 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
     public void switchAccount(int newAccount) {
         if (newAccount == account) return;
         account = newAccount;
-        suspended = false;
         cancelAllExpiryTasks();
         events.clear();
         dismissed.clear();
@@ -302,6 +301,8 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
             for (IslandAdapter adapter : adapters) {
                 try {
                     adapter.restart(account);
+                    // restart() only re-subscribes; pull the new account's current state too.
+                    adapter.requestCurrentState();
                 } catch (Throwable t) {
                     FileLog.e(t);
                 }
@@ -309,8 +310,6 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
             render(true);
         }
     }
-
-    private boolean suspended;
 
     // ======================================================= запуск/остановка
 
@@ -1039,9 +1038,10 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(dp(14));
-        bg.setColor(0xE6181722);
-        bg.setStroke(Math.max(1, dp(0.7f)), 0x33B6A5FF);
+        bg.setColor(0xF013131C);
+        bg.setStroke(Math.max(1, dp(0.7f)), 0x40B6A5FF);
         badge.setBackground(bg);
+        badge.setTextColor(0xFFEDE9FF);
         badge.setElevation(dp(4));
         badge.setClickable(true);
         badge.setOnClickListener(v -> {
@@ -1062,8 +1062,8 @@ public final class GhostIslandController implements GhostIslandView.Callback, Gh
             queueBadge.setVisibility(View.GONE);
             return;
         }
-        int hidden = Math.max(0, count - 1);
-        String text = hidden > 99 ? "99+" : String.valueOf(count);
+        // Badge shows the size of the queue; count > 99 must clamp too.
+        String text = count > 99 ? "99+" : String.valueOf(count);
         if (!text.contentEquals(queueBadge.getText())) {
             queueBadge.setText(text);
         }

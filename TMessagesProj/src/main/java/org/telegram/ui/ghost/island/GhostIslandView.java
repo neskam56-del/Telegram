@@ -1,15 +1,20 @@
 package org.telegram.ui.ghost.island;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
@@ -31,7 +36,6 @@ import androidx.annotation.Nullable;
 
 import org.telegram.ghostgram.ModConfig;
 import org.telegram.ghostgram.ui.ModGlassBackground;
-import org.telegram.ghostgram.ui.ModGlassStyle;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
@@ -107,7 +111,17 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF glassRect = new RectF();
+    private final Path clipPath = new Path();
+    @Nullable
+    private LinearGradient sheenGradient;
+    private int sheenHeight = -1;
+    @Nullable
+    private ValueAnimator expandedAnimator;
+    @Nullable
+    private Runnable pendingTap;
+    private boolean longPressFired;
 
     private final int touchSlop;
     private final int densityDpi;
@@ -221,16 +235,22 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         titleView = new TextView(context);
         titleView.setMaxLines(1);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
+        titleView.setIncludeFontPadding(false);
+        titleView.setLetterSpacing(0.01f);
         titleView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
         subtitleView = new TextView(context);
         subtitleView.setMaxLines(1);
         subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+        subtitleView.setIncludeFontPadding(false);
         textColumn.addView(titleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         textColumn.addView(subtitleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         contentRow.addView(textColumn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         elapsedView = new TextView(context);
         elapsedView.setMaxLines(1);
+        elapsedView.setIncludeFontPadding(false);
+        // Tabular digits: elapsed time must not jitter while it ticks.
+        elapsedView.setFontFeatureSettings("tnum");
         elapsedView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
         elapsedView.setVisibility(GONE);
         contentRow.addView(elapsedView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -295,6 +315,8 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(24)));
         seekTimeView = new TextView(context);
         seekTimeView.setSingleLine(true);
+        seekTimeView.setIncludeFontPadding(false);
+        seekTimeView.setFontFeatureSettings("tnum");
         seekTimeView.setGravity(Gravity.END);
         seekLayout.addView(seekTimeView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -361,6 +383,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         syncActiveState();
         if (!value) {
             cancelPendingLongPress();
+            cancelPendingTap();
             dragging = false;
             setTranslationX(0f);
             setTranslationY(0f);
@@ -467,6 +490,11 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         ringProgress.release();
         lineProgress.release();
         expandedSection.animate().cancel();
+        if (expandedAnimator != null) {
+            expandedAnimator.cancel();
+            expandedAnimator = null;
+        }
+        cancelPendingTap();
         bitmapIconView.animate().cancel();
         musicSeekBar.setOnSeekBarChangeListener(null);
         if (glass != null) {
@@ -512,7 +540,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         setSize(iconView, iconSize, iconSize);
         setSize(avatarView, coverSize, coverSize);
         setSize(bitmapIconView, coverSize, coverSize);
-        avatarView.setRoundRadius(coverSize / 2);
+        avatarView.setRoundRadius(AndroidUtilities.dp(GhostIslandConfig.coverRadiusDp));
         android.graphics.drawable.GradientDrawable coverBg = new android.graphics.drawable.GradientDrawable();
         coverBg.setColor(0x20FFFFFF);
         coverBg.setCornerRadius(AndroidUtilities.dp(GhostIslandConfig.coverRadiusDp));
@@ -525,9 +553,9 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         ringProgress.setCornerRadius(cornerRadius);
 
         column.setPadding(
-                AndroidUtilities.dp(Math.round(11 * scale)),
+                AndroidUtilities.dp(Math.round(12 * scale)),
                 AndroidUtilities.dp(Math.round(9 * scale)),
-                AndroidUtilities.dp(Math.round(11 * scale)),
+                AndroidUtilities.dp(Math.round(12 * scale)),
                 AndroidUtilities.dp(Math.round(9 * scale)));
 
         Typeface typeface = loadCustomTypeface();
@@ -600,8 +628,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         lineProgress.setCornerRadius(cornerRadius);
 
         textColor = resolveTextColor();
-        int secondary = GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_PURE_BLACK
-                ? GhostIslandConfig.secondaryTextColor : GhostIslandConfig.secondaryTextColor;
+        int secondary = GhostIslandConfig.secondaryTextColor;
         titleView.setTextColor(textColor);
         subtitleView.setTextColor(Theme.multAlpha(secondary, 0.9f));
         elapsedView.setTextColor(Theme.multAlpha(secondary, 0.9f));
@@ -856,22 +883,38 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 * GhostIslandConfig.scalePercent / 100f
                 * GhostIslandConfig.popupHeightPercent / 100f)) : 0;
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) expandedSection.getLayoutParams();
-        expandedSection.setVisibility(hasActions && expanded ? VISIBLE : GONE);
+        // A single tracked animator: rapid toggles restart from the current height instead of
+        // two ValueAnimators fighting over the same LayoutParams.
+        if (expandedAnimator != null) {
+            expandedAnimator.cancel();
+            expandedAnimator = null;
+        }
+        expandedSection.animate().cancel();
         if (animate && GhostIslandConfig.animationsEnabled() && lp.height != target) {
             final int from = lp.height;
-            expandedSection.animate().cancel();
-            android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofInt(from, target);
-            animator.setDuration(Math.max(1, GhostIslandConfig.animDuration()));
-            animator.addUpdateListener(animation -> {
+            expandedSection.setVisibility(VISIBLE);
+            expandedAnimator = ValueAnimator.ofInt(from, target);
+            expandedAnimator.setDuration(Math.max(1, GhostIslandConfig.animDuration()));
+            expandedAnimator.addUpdateListener(animation -> {
                 LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) expandedSection.getLayoutParams();
                 params.height = (int) animation.getAnimatedValue();
                 expandedSection.setLayoutParams(params);
             });
-            animator.start();
+            expandedAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    expandedAnimator = null;
+                    boolean show = expanded && event != null && event.actions != null
+                            && !event.actions.isEmpty()
+                            && GhostIslandConfig.style != GhostIslandConfig.STYLE_MINIMAL;
+                    expandedSection.setVisibility(show ? VISIBLE : GONE);
+                }
+            });
+            expandedAnimator.start();
         } else {
-            expandedSection.animate().cancel();
             lp.height = target;
             expandedSection.setLayoutParams(lp);
+            expandedSection.setVisibility(hasActions && expanded ? VISIBLE : GONE);
         }
         updateExpandedPanels();
     }
@@ -1058,6 +1101,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 GhostUI.GhostIconButton button = controlButtons[used++];
                 button.setIcon(action.icon == null ? GhostIconView.Icon.PLAY : action.icon, showing);
                 button.setColor(accent);
+                button.setActive(action.selected);
                 button.setContentDescription(action.label);
                 button.setVisibility(VISIBLE);
             }
@@ -1080,6 +1124,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 GhostUI.GhostButton button = actionButtons[used++];
                 button.setText(TextUtils.isEmpty(action.label) ? "" : action.label);
                 button.setColor(accent);
+                button.setActive(action.selected);
                 button.setVisibility(VISIBLE);
             }
         }
@@ -1205,6 +1250,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         cancelPendingLongPress();
+        cancelPendingTap();
         equalizer.setActive(false);
         ringProgress.setActive(false);
         lineProgress.setActive(false);
@@ -1246,53 +1292,84 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
         glassRect.set(0f, 0f, width, height);
         boolean glassStyle = GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_GLASS;
         boolean glassActive = glassStyle && ModConfig.isGlassActive() && glass != null;
+        int fill = GhostIslandConfig.fillColor | 0xFF000000;
+        float fillAlpha = Math.max(0.15f, GhostIslandConfig.fillPercent / 100f);
+        if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_PURE_BLACK) {
+            fill = Color.BLACK;
+            fillAlpha = GhostIslandConfig.fillPercent / 100f;
+        }
         if (customBackground != null) {
             // Свой баннер — базовый слой капсулы: стекло и заливка не рисуются поверх,
             // иначе картинка полностью перекрывается обоями/белой заливкой.
             drawCustomBackground(canvas, width, height, radius);
         } else if (glassActive) {
+            // Fgram glass: blur wallpaper underneath, a light frost veil, then a deep-dark
+            // tint so the capsule stays readable. (Passing fillPercent straight into the
+            // white veil painted the island ~90% white — the old bug.)
+            int frost = Math.max(4, Math.round(GhostIslandConfig.fillPercent * 0.12f));
             glass.draw(canvas, glassRect, radius, radius, 1f, this, column,
-                    GhostIslandConfig.powerSaving() ? 0 : GhostIslandConfig.blurPercent,
-                    GhostIslandConfig.fillPercent);
+                    GhostIslandConfig.powerSaving() ? 0 : GhostIslandConfig.blurPercent, frost);
+            fillPaint.setShader(null);
+            fillPaint.setColor(Theme.multAlpha(fill, Math.min(0.94f, fillAlpha)));
+            canvas.drawRoundRect(glassRect, radius, radius, fillPaint);
         } else {
-            int fill = GhostIslandConfig.fillColor | 0xFF000000;
-            float fillAlpha;
-            if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_PURE_BLACK) {
-                fill = Color.BLACK;
-                fillAlpha = GhostIslandConfig.fillPercent / 100f;
-            } else if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_NEON) {
-                fillAlpha = GhostIslandConfig.fillPercent / 100f;
-            } else {
-                fillAlpha = Math.max(0.15f, GhostIslandConfig.fillPercent / 100f);
-            }
+            fillPaint.setShader(null);
             fillPaint.setColor(Theme.multAlpha(fill, fillAlpha));
             canvas.drawRoundRect(glassRect, radius, radius, fillPaint);
         }
-        if (GhostIslandConfig.border && !glassActive && GhostIslandConfig.borderWidthDp > 0) {
-            int strokeColor;
-            int alpha = Math.round(255f * GhostIslandConfig.borderAlpha / 100f);
-            if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_NEON) {
-                strokeColor = Theme.multAlpha(accent, Math.max(alpha, 150) / 255f);
-            } else if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_PURE_BLACK) {
-                strokeColor = 0xFFFFFFFF;
-                alpha = Math.max(18, alpha);
-                strokeColor = Theme.multAlpha(strokeColor, alpha / 255f);
-            } else if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_CUSTOM) {
-                strokeColor = Theme.multAlpha(GhostIslandConfig.borderColor, alpha / 255f);
-            } else {
-                strokeColor = Theme.multAlpha(GhostIslandConfig.borderColor, alpha / 255f);
+        if (!glassActive) {
+            if (customBackground == null && GhostIslandConfig.highlight) {
+                drawSurfaceSheen(canvas, width, height, radius);
             }
-            borderPaint.setColor(strokeColor);
-            borderPaint.setStrokeWidth(AndroidUtilities.dp(GhostIslandConfig.borderWidthDp));
-            float inset = borderPaint.getStrokeWidth() / 2f;
-            glassRect.set(inset, inset, width - inset, height - inset);
-            canvas.drawRoundRect(glassRect, Math.max(0f, radius - inset), Math.max(0f, radius - inset), borderPaint);
-            glassRect.set(0f, 0f, width, height);
+            drawHairline(canvas, width, height, radius);
         }
-        if (GhostIslandConfig.highlight) {
-            fillPaint.setColor(Theme.multAlpha(ModGlassStyle.GLASS_TOP_HIGHLIGHT_COLOR, 0.85f));
-            canvas.drawRect(0f, 0f, width, Math.min(height, Math.max(1f, AndroidUtilities.dp(1f))), fillPaint);
+    }
+
+    /**
+     * Мягкий блик сверху внутри скруглённого контура (раньше это был прямоугольник
+     * во всю ширину, который вылезал за скруглённые углы капсулы).
+     */
+    private void drawSurfaceSheen(Canvas canvas, float width, float height, float radius) {
+        int h = Math.round(height);
+        if (sheenGradient == null || sheenHeight != h) {
+            sheenGradient = new LinearGradient(0f, 0f, 0f, height,
+                    new int[]{0x24FFFFFF, 0x0AFFFFFF, 0x00FFFFFF},
+                    new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
+            sheenHeight = h;
         }
+        sheenPaint.setShader(sheenGradient);
+        clipPath.rewind();
+        clipPath.addRoundRect(glassRect, radius, radius, Path.Direction.CW);
+        int save = canvas.save();
+        canvas.clipPath(clipPath);
+        canvas.drawRect(0f, 0f, width, height, sheenPaint);
+        canvas.restoreToCount(save);
+        sheenPaint.setShader(null);
+    }
+
+    /** Тонкая 0.75dp обводка-стекло: чуть светлее поверхности, без неона. */
+    private void drawHairline(Canvas canvas, float width, float height, float radius) {
+        if (!GhostIslandConfig.border || GhostIslandConfig.borderWidthDp <= 0) {
+            return;
+        }
+        float stroke = Math.max(1f, AndroidUtilities.dpf2(0.75f) * GhostIslandConfig.borderWidthDp);
+        int alpha = Math.round(255f * GhostIslandConfig.borderAlpha / 100f);
+        int base;
+        if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_NEON) {
+            base = accent;
+            alpha = Math.max(alpha, 150);
+        } else if (GhostIslandConfig.visualStyle == GhostIslandConfig.VISUAL_PURE_BLACK) {
+            base = 0xFFFFFFFF;
+            alpha = Math.max(16, alpha);
+        } else {
+            base = GhostIslandConfig.borderColor;
+        }
+        borderPaint.setColor(Theme.multAlpha(base, alpha / 255f));
+        borderPaint.setStrokeWidth(stroke);
+        float inset = stroke / 2f;
+        glassRect.set(inset, inset, width - inset, height - inset);
+        canvas.drawRoundRect(glassRect, Math.max(0f, radius - inset), Math.max(0f, radius - inset), borderPaint);
+        glassRect.set(0f, 0f, width, height);
     }
 
     private void drawCustomBackground(Canvas canvas, float width, float height, float radius) {
@@ -1344,6 +1421,8 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 downX = lastX = ev.getX();
                 downY = lastY = ev.getY();
                 dragging = false;
+                longPressFired = false;
+                cancelPendingTap();
                 scheduleLongPress();
                 if (getParent() != null) {
                     getParent().requestDisallowInterceptTouchEvent(true);
@@ -1355,6 +1434,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 if (!dragging && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
                     dragging = true;
                     cancelPendingLongPress();
+                    cancelPendingTap();
                     if (GhostIslandConfig.dragToMove && callback != null) {
                         callback.onIslandDragStart();
                     }
@@ -1378,6 +1458,12 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                     }
                     return true;
                 }
+                if (longPressFired) {
+                    // Long press already handled this gesture — don't fire a tap on release.
+                    longPressFired = false;
+                    performClick();
+                    return true;
+                }
                 float dx = ev.getX() - downX;
                 float dy = ev.getY() - downY;
                 if (Math.abs(dx) > touchSlop * 2 || Math.abs(dy) > touchSlop * 2) {
@@ -1391,14 +1477,24 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 performClick();
                 long now = android.os.SystemClock.uptimeMillis();
                 long timeout = ViewConfiguration.getDoubleTapTimeout();
-                if (GhostIslandConfig.doubleTapAction != GhostIslandConfig.ACTION_NONE
-                        && now - lastTapUpTime < timeout) {
-                    lastTapUpTime = 0L;
-                    if (callback != null) {
-                        callback.onIslandDoubleTap();
+                if (GhostIslandConfig.doubleTapAction != GhostIslandConfig.ACTION_NONE) {
+                    if (now - lastTapUpTime < timeout) {
+                        lastTapUpTime = 0L;
+                        cancelPendingTap();
+                        if (callback != null) {
+                            callback.onIslandDoubleTap();
+                        }
+                    } else {
+                        lastTapUpTime = now;
+                        pendingTap = () -> {
+                            pendingTap = null;
+                            if (showing && callback != null) {
+                                callback.onIslandTap();
+                            }
+                        };
+                        postDelayed(pendingTap, timeout);
                     }
                 } else {
-                    lastTapUpTime = now;
                     if (callback != null) {
                         callback.onIslandTap();
                     }
@@ -1407,6 +1503,8 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
             }
             case MotionEvent.ACTION_CANCEL:
                 cancelPendingLongPress();
+                cancelPendingTap();
+                longPressFired = false;
                 if (dragging && GhostIslandConfig.dragToMove && callback != null) {
                     callback.onIslandDragEnd();
                 }
@@ -1414,6 +1512,13 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
                 return true;
             default:
                 return super.onTouchEvent(ev);
+        }
+    }
+
+    private void cancelPendingTap() {
+        if (pendingTap != null) {
+            removeCallbacks(pendingTap);
+            pendingTap = null;
         }
     }
 
@@ -1429,6 +1534,8 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
             if (dragging || !showing) {
                 return;
             }
+            longPressFired = true;
+            cancelPendingTap();
             if (GhostIslandConfig.haptics) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             }
@@ -1448,7 +1555,7 @@ public class GhostIslandView extends FrameLayout implements GhostIslandConfig.Li
 
     @Override
     public CharSequence getAccessibilityClassName() {
-        return GhostIslandEvent.class.getName();
+        return android.widget.Button.class.getName();
     }
 
     @Override

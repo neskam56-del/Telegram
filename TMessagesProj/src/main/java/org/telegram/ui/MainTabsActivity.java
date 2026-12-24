@@ -58,6 +58,8 @@ import org.telegram.messenger.UserObject;
 import org.telegram.ghostgram.ModConfig;
 import org.telegram.ghostgram.ui.ModGlassBackground;
 import org.telegram.ghostgram.ui.ModGlassStyle;
+import org.telegram.ui.ghost.wallpaper.GhostWallpaperConfig;
+import org.telegram.ui.ghost.wallpaper.GhostWallpaperDraw;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -125,6 +127,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private UpdateLayoutWrapper updateLayoutWrapper;
     private FrameLayout tabsViewWrapper;
+    private GhostWallpaperDraw ghostWallpaperDraw;
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
@@ -443,6 +446,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
+                if (ghostWallpaperDraw != null) {
+                    ghostWallpaperDraw.draw(canvas, new RectF(tabsView.getLeft(), tabsView.getTop(), tabsView.getRight(), tabsView.getBottom()));
+                }
                 if (modTabsGlass != null) {
                     float pillR = dp(ModGlassStyle.BAR_RADIUS_DP);
                     modPanelBounds.set(tabsView.getLeft(), tabsView.getTop(), tabsView.getRight(), tabsView.getBottom());
@@ -489,6 +495,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         updateLayout();
         applyModTabs();
         checkUnreadCount(false);
+        ghostWallpaperDraw = new GhostWallpaperDraw(context, GhostWallpaperConfig.TARGET_DOCK);
+        ghostWallpaperDraw.setRepaint(tabsViewWrapper::invalidate);
         return contentView;
     }
 

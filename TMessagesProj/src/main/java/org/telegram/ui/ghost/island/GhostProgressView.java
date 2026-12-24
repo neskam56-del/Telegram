@@ -34,7 +34,7 @@ public class GhostProgressView extends View {
     private boolean indeterminate;
     private boolean active;
     private int accentColor = GhostUI.ACCENT;
-    private int trackColor = 0x22FFFFFF;
+    private int trackColor = 0x1FFFFFFF;
     private float thicknessDp = 3f;
     private float cornerRadius = 0f;
 

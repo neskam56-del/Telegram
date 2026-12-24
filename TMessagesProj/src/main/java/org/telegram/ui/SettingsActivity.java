@@ -69,6 +69,8 @@ import org.telegram.ghostgram.ModConfig;
 import org.telegram.ghostgram.ModWallpaperManager;
 import org.telegram.ghostgram.ui.ModGlassBackground;
 import org.telegram.ghostgram.ui.ModGlassStyle;
+import org.telegram.ui.ghost.wallpaper.GhostWallpaperBinder;
+import org.telegram.ui.ghost.wallpaper.GhostWallpaperConfig;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AuthTokensHelper;
@@ -211,6 +213,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private LinearLayout modActions;
     private ModGlassBackground modGlass;
     private boolean modGlassActive;
+    private GhostWallpaperBinder ghostWallpaperBinder;
     private final Paint modFlatFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint modFlatBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final GhostComponents.GlassRenderer modGlassRenderer = (canvas, target, bounds, radiusDp, alpha) -> {
@@ -578,7 +581,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         });
         applyModWallpaper();
+        ghostWallpaperBinder = GhostWallpaperBinder.attach(contentView, GhostWallpaperConfig.TARGET_SETTINGS);
         return fragmentView = contentView;
+    }
+
+    private void applyGhostWallpaper() {
+        boolean enabled = new GhostWallpaperConfig(getParentActivity() != null ? getParentActivity() : contentView.getContext())
+                .wallpaperEnabled(GhostWallpaperConfig.TARGET_SETTINGS);
+        if (ghostWallpaperBinder == null && contentView != null && enabled) {
+            ghostWallpaperBinder = GhostWallpaperBinder.attach(contentView, GhostWallpaperConfig.TARGET_SETTINGS);
+        } else if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.apply(enabled);
+        }
     }
 
     @Override
@@ -607,6 +621,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.release();
+            ghostWallpaperBinder = null;
+        }
         if (modGlass != null) modGlass.release();
         if (modWallpaper != null) {
             modWallpaper.setCallback(null);
@@ -931,6 +949,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         // настройки обоев могли измениться на экране «Настройки мода»
         applyModWallpaper();
+        applyGhostWallpaper();
+        if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.onScreenVisible();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.onScreenHidden();
+        }
+        super.onPause();
     }
 
     /** Переключение не затрагивает другие экраны и восстанавливает штатные секции. */

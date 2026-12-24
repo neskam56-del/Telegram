@@ -3,6 +3,7 @@ package org.telegram.ghostgram.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -262,9 +263,22 @@ public class GhostgramSettingsActivity extends BaseFragment {
                     GhostConfig.ghostUiAnimations = checked;
                     GhostConfig.saveConfig();
                 });
+        final SharedPreferences launchPrefs = context.getSharedPreferences("ghost_launch", Context.MODE_PRIVATE);
+        addSwitch(uiGroup, context, GhostIconView.Icon.GHOST, "Анимация запуска",
+                "Ghost-превью при холодном старте приложения",
+                launchPrefs.getBoolean("enabled", true), checked ->
+                        launchPrefs.edit().putBoolean("enabled", checked).apply());
+        addSwitch(uiGroup, context, GhostIconView.Icon.EYE_OFF, "Ghost Peek",
+                "Предпросмотр чата долгим нажатием на аватар", GhostConfig.ghostPeekEnabled, checked -> {
+                    GhostConfig.ghostPeekEnabled = checked;
+                    GhostConfig.saveConfig();
+                });
         addRow(uiGroup, context, GhostIconView.Icon.GHOST, "Ghost Island",
                 "Интерактивная капсула активности", null,
                 () -> presentFragment(new org.telegram.ui.ghost.island.GhostIslandSettingsFragment()));
+        addRow(uiGroup, context, GhostIconView.Icon.PALETTE, "Фон и глубина",
+                "Свои обои и эффект глубины", null,
+                () -> presentFragment(new org.telegram.ui.ghost.wallpaper.GhostWallpaperSettingsActivity()));
         content.addView(uiGroup, full());
 
         content.addView(GhostComponents.sectionCompact(context, "ПРИЛОЖЕНИЕ"), full());
@@ -459,6 +473,11 @@ public class GhostgramSettingsActivity extends BaseFragment {
                     GhostConfig.ghostUiAnimations = checked;
                     GhostConfig.saveConfig();
                 });
+        final SharedPreferences launchPrefs = context.getSharedPreferences("ghost_launch", Context.MODE_PRIVATE);
+        addSwitch(group, context, GhostIconView.Icon.GHOST, "Анимация запуска",
+                "Ghost-превью при холодном старте приложения",
+                launchPrefs.getBoolean("enabled", true), checked ->
+                        launchPrefs.edit().putBoolean("enabled", checked).apply());
     }
 
     private void buildPerformanceCategory(Context context) {

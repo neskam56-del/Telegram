@@ -870,6 +870,59 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         //    refreshRateController = new RefreshRateController(this);
         //}
         checkFrameMetrics();
+        if (savedInstanceState == null) {
+            maybeShowGhostLaunch();
+        }
+    }
+
+    /**
+     * Fgram launch reveal: runs once per cold start, only from a plain launcher tap.
+     * Skipped for passcode lock, notification/link/share/call intents and the login screen.
+     */
+    private void maybeShowGhostLaunch() {
+        try {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (!org.telegram.ui.ghost.GhostLaunchView.isEnabled(this)) {
+                return;
+            }
+            if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
+                return;
+            }
+            if (SharedConfig.passcodeHash.length() != 0
+                    && (SharedConfig.appLocked || SharedConfig.isWaitingForPasscodeEnter
+                    || AndroidUtilities.needShowPasscode(false))) {
+                return;
+            }
+            Intent intent = getIntent();
+            if (intent == null || !Intent.ACTION_MAIN.equals(intent.getAction())) {
+                return;
+            }
+            org.telegram.ui.ghost.GhostLaunchView.showOnce(this, () -> {
+                try {
+                    ViewGroup list = resolveGhostLaunchList();
+                    if (list != null && list.getChildCount() > 0) {
+                        org.telegram.ui.ghost.GhostLaunchView.flyIn(list);
+                    }
+                } catch (Throwable t) {
+                    FileLog.e("GhostLaunch flyIn error", t);
+                }
+            });
+        } catch (Throwable t) {
+            FileLog.e("GhostLaunch init error", t);
+        }
+    }
+
+    private ViewGroup resolveGhostLaunchList() {
+        BaseFragment last = getLastFragment();
+        if (last instanceof MainTabsActivity) {
+            DialogsActivity dialogs = ((MainTabsActivity) last).getDialogsActivity();
+            if (dialogs != null) {
+                return dialogs.getGhostLaunchListView();
+            }
+        }
+        return null;
     }
 
     private void showPendingCrashReport() {

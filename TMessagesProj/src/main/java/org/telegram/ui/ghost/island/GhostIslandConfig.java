@@ -159,7 +159,7 @@ public class GhostIslandConfig {
     public static int position = POSITION_TOP;
     public static int gravity = GRAVITY_CENTER;
     public static int widthPercent = 100;
-    public static int cornerRadiusDp = 32;
+    public static int cornerRadiusDp = 28;
     public static int scalePercent = 100;
     public static int textScalePercent = 100;
     public static int textSizeScalePercent = 100;
@@ -171,11 +171,11 @@ public class GhostIslandConfig {
     public static int customPositionY = 8;
     public static int accentMode = ACCENT_CUSTOM;
     public static int accentColor = 0xFFB6A5FF;
-    public static int fillColor = 0xFF181722;
+    public static int fillColor = 0xFF0E0E16;
     public static int fillPercent = 88;
     public static int blurPercent = 50;
     public static int textColor = 0xFFF5F4FA;
-    public static int secondaryTextColor = 0xFFA9AAB9;
+    public static int secondaryTextColor = 0xFFA6A4BA;
     public static int iconColor = 0xFFB6A5FF;
     public static int borderColor = 0xFFB6A5FF;
     public static int borderWidthDp = 1;
@@ -188,7 +188,7 @@ public class GhostIslandConfig {
     public static int shadowSizeDp = 6;
     public static boolean glow = false;
     public static int glowStrengthPercent = 50;
-    public static boolean adaptiveColors = true;
+    public static boolean adaptiveColors = false;
     public static boolean adaptiveMusicColor = false;
     public static boolean showIcon = true;
     public static boolean showAvatar = true;
@@ -301,7 +301,7 @@ public class GhostIslandConfig {
         position = clamp(prefs.getInt("position", POSITION_TOP), POSITION_TOP, POSITION_CUSTOM);
         gravity = clamp(prefs.getInt("gravity", GRAVITY_CENTER), GRAVITY_START, GRAVITY_END);
         widthPercent = clamp(prefs.getInt("width", 100), WIDTH_MIN, WIDTH_MAX);
-        cornerRadiusDp = clamp(prefs.getInt("radius", 32), RADIUS_MIN, RADIUS_MAX);
+        cornerRadiusDp = clamp(prefs.getInt("radius", 28), RADIUS_MIN, RADIUS_MAX);
         scalePercent = clamp(prefs.getInt("scale", 100), SCALE_MIN, SCALE_MAX);
         textScalePercent = clamp(prefs.getInt("text_scale", 100), TEXT_SCALE_MIN, TEXT_SCALE_MAX);
         textSizeScalePercent = clamp(prefs.getInt("text_size", 100), 75, 150);
@@ -313,11 +313,11 @@ public class GhostIslandConfig {
         customPositionY = clamp(prefs.getInt("custom_y", 8), 0, 100);
         accentMode = clamp(prefs.getInt("accent_mode", ACCENT_CUSTOM), ACCENT_CATEGORY, ACCENT_CUSTOM);
         accentColor = prefs.getInt("accent_color", 0xFFB6A5FF) | 0xFF000000;
-        fillColor = prefs.getInt("fill_color", 0xFF181722) | 0xFF000000;
+        fillColor = prefs.getInt("fill_color", 0xFF0E0E16) | 0xFF000000;
         fillPercent = clamp(prefs.getInt("fill_percent", 88), FILL_MIN, FILL_MAX);
         blurPercent = clamp(prefs.getInt("blur_percent", 50), BLUR_MIN, BLUR_MAX);
         textColor = prefs.getInt("text_color", 0xFFF5F4FA) | 0xFF000000;
-        secondaryTextColor = prefs.getInt("secondary_text_color", 0xFFA9AAB9) | 0xFF000000;
+        secondaryTextColor = prefs.getInt("secondary_text_color", 0xFFA6A4BA) | 0xFF000000;
         iconColor = prefs.getInt("icon_color", 0xFFB6A5FF) | 0xFF000000;
         borderColor = prefs.getInt("border_color", 0xFFB6A5FF) | 0xFF000000;
         borderWidthDp = clamp(prefs.getInt("border_width", 1), 0, 5);
@@ -330,7 +330,7 @@ public class GhostIslandConfig {
         shadowSizeDp = clamp(prefs.getInt("shadow_size", 6), 0, 24);
         glow = prefs.getBoolean("glow", false);
         glowStrengthPercent = clamp(prefs.getInt("glow_strength", 50), 0, 100);
-        adaptiveColors = prefs.getBoolean("adaptive_colors", true);
+        adaptiveColors = prefs.getBoolean("adaptive_colors", false);
         adaptiveMusicColor = prefs.getBoolean("adaptive_music", false);
         showIcon = prefs.getBoolean("show_icon", true);
         showAvatar = prefs.getBoolean("show_avatar", true);
@@ -605,7 +605,7 @@ public class GhostIslandConfig {
         String key = categoryKey(categoryBit);
         int value = color | 0xFF000000;
         Integer old = eventColors.put(key, value);
-        if (old != null && old == value) return;
+        if (old != null && old.intValue() == value) return;
         save();
     }
 
@@ -803,14 +803,14 @@ public class GhostIslandConfig {
     /** Готовые встроенные пресеты внешнего вида. */
     public static void applyPreset(int preset) {
         switch (preset) {
-            case 0: // Ghost Default
+            case 0: // Fgram (Ghost Default)
                 visualStyle = VISUAL_GHOST;
-                fillColor = 0xFF181722; fillPercent = 88; blurPercent = 50;
-                cornerRadiusDp = 32; accentColor = 0xFFB6A5FF; textColor = 0xFFF5F4FA;
-                secondaryTextColor = 0xFFA9AAB9; iconColor = 0xFFB6A5FF;
+                fillColor = 0xFF0E0E16; fillPercent = 88; blurPercent = 50;
+                cornerRadiusDp = 28; accentColor = 0xFFB6A5FF; textColor = 0xFFF5F4FA;
+                secondaryTextColor = 0xFFA6A4BA; iconColor = 0xFFB6A5FF;
                 borderColor = 0xFFB6A5FF; progressColor = 0xFFB6A5FF; equalizerColor = 0xFFB6A5FF;
-                border = true; borderWidthDp = 1; borderAlpha = 15; glow = false;
-                adaptiveColors = true; adaptiveMusicColor = false;
+                border = true; borderWidthDp = 1; borderAlpha = 16; glow = false; highlight = true;
+                adaptiveColors = false; adaptiveMusicColor = false;
                 scalePercent = 100; textScalePercent = 100; minimalMode = false;
                 break;
             case 1: // Minimal
@@ -832,13 +832,13 @@ public class GhostIslandConfig {
                 adaptiveColors = true; adaptiveMusicColor = false;
                 minimalMode = false;
                 break;
-            case 3: // Liquid Glass
+            case 3: // Fgram Glass
                 visualStyle = VISUAL_GLASS;
-                fillColor = 0xFF181722; fillPercent = 55; blurPercent = 50;
-                cornerRadiusDp = 32; accentColor = 0xFFB6A5FF; textColor = 0xFFF5F4FA;
-                secondaryTextColor = 0xFFA9AAB9; iconColor = 0xFFB6A5FF;
-                borderColor = 0xFFFFFFFF; border = true; borderWidthDp = 1; borderAlpha = 18;
-                glow = false; adaptiveColors = true; adaptiveMusicColor = true;
+                fillColor = 0xFF0E0E16; fillPercent = 82; blurPercent = 50;
+                cornerRadiusDp = 28; accentColor = 0xFFB6A5FF; textColor = 0xFFF5F4FA;
+                secondaryTextColor = 0xFFA6A4BA; iconColor = 0xFFB6A5FF;
+                borderColor = 0xFFB6A5FF; border = true; borderWidthDp = 1; borderAlpha = 16;
+                glow = false; adaptiveColors = false; adaptiveMusicColor = false;
                 minimalMode = false;
                 break;
             case 4: // Music
@@ -1081,7 +1081,7 @@ public class GhostIslandConfig {
         position = POSITION_TOP;
         gravity = GRAVITY_CENTER;
         widthPercent = 100;
-        cornerRadiusDp = 32;
+        cornerRadiusDp = 28;
         scalePercent = 100;
         textScalePercent = 100;
         textSizeScalePercent = 100;
@@ -1093,15 +1093,15 @@ public class GhostIslandConfig {
         customPositionY = 8;
         accentMode = ACCENT_CUSTOM;
         accentColor = 0xFFB6A5FF;
-        fillColor = 0xFF181722;
+        fillColor = 0xFF0E0E16;
         fillPercent = 88;
         blurPercent = 50;
         textColor = 0xFFF5F4FA;
-        secondaryTextColor = 0xFFA9AAB9;
+        secondaryTextColor = 0xFFA6A4BA;
         iconColor = 0xFFB6A5FF;
         borderColor = 0xFFB6A5FF;
         borderWidthDp = 1;
-        borderAlpha = 15;
+        borderAlpha = 16;
         progressColor = 0xFFB6A5FF;
         equalizerColor = 0xFFB6A5FF;
         border = true;
@@ -1110,7 +1110,7 @@ public class GhostIslandConfig {
         shadowSizeDp = 6;
         glow = false;
         glowStrengthPercent = 50;
-        adaptiveColors = true;
+        adaptiveColors = false;
         adaptiveMusicColor = false;
         showIcon = true;
         showAvatar = true;

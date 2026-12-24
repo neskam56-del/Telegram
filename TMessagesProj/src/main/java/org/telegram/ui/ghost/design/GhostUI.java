@@ -2,8 +2,10 @@ package org.telegram.ui.ghost.design;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.PorterDuff;
 import android.os.Build;
 import android.util.TypedValue;
@@ -22,8 +24,13 @@ public final class GhostUI {
 
     private GhostUI() {}
 
-    public static final int BACKGROUND = 0xFF101116;
-    public static final int SURFACE = 0xFF1D1E27;
+    /** Fgram identity: deep dark base with a soft violet undertone. */
+    public static final int BACKGROUND = 0xFF07070B;
+    public static final int SURFACE = 0xFF14141C;
+    public static final int SURFACE_HIGH = 0xFF1B1B26;
+    public static final int HAIRLINE = 0x14FFFFFF;
+    public static final int ACCENT_CONTAINER = 0x29B6A5FF;
+    public static final int ON_ACCENT = 0xFF0C0A14;
 
     public static final int TEXT = 0xFFF5F4FA;
     public static final int SECONDARY = 0xFFA9AAB9;
@@ -101,6 +108,7 @@ public final class GhostUI {
     /** Rounded text button used inside Ghost Island action rows. */
     public static class GhostButton extends TextView {
         private int accent = ACCENT;
+        private boolean active;
 
         public GhostButton(Context context) {
             super(context);
@@ -116,9 +124,28 @@ public final class GhostUI {
             setColor(ACCENT);
         }
 
+        /** Material 3 tonal button: soft accent container, hairline, ripple mask. */
         public void setColor(int color) {
             accent = color | 0xFF000000;
-            setBackground(rounded(getContext(), (accent & 0x00FFFFFF) | 0x26000000, 12));
+            refreshBackground();
+        }
+
+        /** Selected state (mute/speaker toggles etc.) — stronger tonal container. */
+        public void setActive(boolean active) {
+            if (this.active == active) {
+                return;
+            }
+            this.active = active;
+            refreshBackground();
+        }
+
+        private void refreshBackground() {
+            int rgb = accent & 0x00FFFFFF;
+            GradientDrawable fill = rounded(getContext(), rgb | (active ? 0x40 : 0x24) << 24, 14);
+            fill.setStroke(Math.max(1, dp(getContext(), 0.75f)), rgb | (active ? 0x66 : 0x33) << 24);
+            setBackground(new RippleDrawable(ColorStateList.valueOf(0x24FFFFFF), fill,
+                    rounded(getContext(), 0xFFFFFFFF, 14)));
+            setTextColor(active ? 0xFFFFFFFF : 0xFFE4DEFF);
         }
 
         public int getAccentColor() {
@@ -161,11 +188,20 @@ public final class GhostUI {
         }
 
         private void refreshTint() {
-            int tint = active ? 0xFFFFFFFF : accent;
-            iconView.setIconColor(tint);
-            int fill = active ? (accent & 0x00FFFFFF) | 0x40000000
-                    : (accent & 0x00FFFFFF) | 0x1A000000;
-            setBackground(rounded(getContext(), fill, 22));
+            int rgb = accent & 0x00FFFFFF;
+            if (active) {
+                // Tonal active state: violet container + white glyph.
+                iconView.setIconColor(0xFFFFFFFF);
+                GradientDrawable fill = rounded(getContext(), rgb | 0x3A000000, 20);
+                fill.setStroke(Math.max(1, dp(getContext(), 0.75f)), rgb | 0x5C000000);
+                setBackground(fill);
+            } else {
+                // Quiet glass chip: 7% white plate, violet glyph.
+                iconView.setIconColor(accent);
+                GradientDrawable fill = rounded(getContext(), 0x12FFFFFF, 20);
+                fill.setStroke(Math.max(1, dp(getContext(), 0.75f)), 0x14FFFFFF);
+                setBackground(fill);
+            }
         }
     }
 

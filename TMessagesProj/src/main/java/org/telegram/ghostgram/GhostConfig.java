@@ -47,6 +47,7 @@ public class GhostConfig {
     public static boolean hideChannelRecommendations = true;// Скрытие рекомендаций каналов
     public static boolean showProfileId = true;             // Показывать ID в чужом профиле
     public static int dialogAvatarRadius = 26;              // Радиус скругления аватарок
+    public static boolean ghostPeekEnabled = true;          // Ghost Peek: предпросмотр чата по долгому нажатию на аватар
 
     public static boolean deviceSpoofEnabled = false;       // Подмена устройства
     public static int deviceSpoofIndex = 0;                 // Индекс пресета устройства
@@ -111,6 +112,7 @@ public class GhostConfig {
         hideChannelRecommendations = prefs.getBoolean("hide_channel_recommendations", true);
         showProfileId = prefs.getBoolean("show_profile_id", true);
         dialogAvatarRadius = prefs.getInt("dialog_avatar_radius", 26);
+        ghostPeekEnabled = prefs.getBoolean("ghost_peek_enabled", true);
         deviceSpoofEnabled = prefs.getBoolean("device_spoof_enabled", false);
         deviceSpoofIndex = prefs.getInt("device_spoof_index", 0);
         fakeLocationEnabled = prefs.getBoolean("fake_location_enabled", false);
@@ -159,6 +161,7 @@ public class GhostConfig {
         editor.putBoolean("hide_channel_recommendations", hideChannelRecommendations);
         editor.putBoolean("show_profile_id", showProfileId);
         editor.putInt("dialog_avatar_radius", dialogAvatarRadius);
+        editor.putBoolean("ghost_peek_enabled", ghostPeekEnabled);
         editor.putBoolean("device_spoof_enabled", deviceSpoofEnabled);
         editor.putInt("device_spoof_index", deviceSpoofIndex);
         editor.putBoolean("fake_location_enabled", fakeLocationEnabled);

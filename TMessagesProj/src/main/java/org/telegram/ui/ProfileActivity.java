@@ -132,6 +132,8 @@ import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import org.telegram.ui.ghost.wallpaper.GhostWallpaperBinder;
+import org.telegram.ui.ghost.wallpaper.GhostWallpaperConfig;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -2363,6 +2365,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.release();
+            ghostWallpaperBinder = null;
+        }
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
         }
@@ -5925,7 +5931,27 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         setupHeaderGlass();
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
+        if (fragmentView instanceof android.widget.FrameLayout) {
+            ghostWallpaperBinder = GhostWallpaperBinder.attach(
+                    (android.widget.FrameLayout) fragmentView, GhostWallpaperConfig.TARGET_PROFILE);
+        }
         return fragmentView;
+    }
+
+    private GhostWallpaperBinder ghostWallpaperBinder;
+
+    private void applyGhostWallpaper() {
+        if (fragmentView == null || !(fragmentView instanceof android.widget.FrameLayout)) {
+            return;
+        }
+        android.widget.FrameLayout frame = (android.widget.FrameLayout) fragmentView;
+        boolean enabled = new GhostWallpaperConfig(frame.getContext())
+                .wallpaperEnabled(GhostWallpaperConfig.TARGET_PROFILE);
+        if (ghostWallpaperBinder == null && enabled) {
+            ghostWallpaperBinder = GhostWallpaperBinder.attach(frame, GhostWallpaperConfig.TARGET_PROFILE);
+        } else if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.apply(enabled);
+        }
     }
 
     private static final RectF captureViewRect = new RectF();
@@ -9815,6 +9841,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userId == getUserConfig().getClientUserId()) {
             updateRowsIds();
         }
+        applyGhostWallpaper();
+        if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.onScreenVisible();
+        }
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onResume();
         }
@@ -9864,6 +9894,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onPause() {
         super.onPause();
+        if (ghostWallpaperBinder != null) {
+            ghostWallpaperBinder.onScreenHidden();
+        }
         if (undoView != null) {
             undoView.hide(true, 0);
         }

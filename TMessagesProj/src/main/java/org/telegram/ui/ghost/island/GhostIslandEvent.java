@@ -340,7 +340,8 @@ public class GhostIslandEvent {
      * они обновляются дешёвым путём в GhostIslandView без пересоздания кнопок и иконок.
      */
     public boolean sameContent(GhostIslandEvent other) {
-        if (other == null || other == this) return false;
+        if (other == this) return true;
+        if (other == null) return false;
         return other.group == group
                 && other.priority == priority
                 && TextUtils.equals(other.title, title)

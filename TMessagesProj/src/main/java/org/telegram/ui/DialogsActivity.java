@@ -126,6 +126,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.ghostgram.GhostConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
@@ -6962,6 +6963,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    /**
+     * Список чатов текущей видимой страницы — цель для GhostLaunchView.flyIn().
+     * Возвращает null, пока страница ещё не создана или скрыта.
+     */
+    @Nullable
+    public ViewGroup getGhostLaunchListView() {
+        if (viewPages == null) {
+            return null;
+        }
+        for (ViewPage page : viewPages) {
+            if (page != null && page.listView != null && page.getVisibility() == View.VISIBLE
+                    && page.getAlpha() > 0.5f) {
+                return page.listView;
+            }
+        }
+        return null;
+    }
+
     @Override
     public void finishFragment() {
         super.finishFragment();
@@ -8252,6 +8271,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (!actionBar.isActionModeShowed() && !AndroidUtilities.isTablet() && !onlySelect && view instanceof DialogCell && !getMessagesController().isForum(((DialogCell) view).getDialogId()) && !rightSlidingDialogContainer.hasFragment()) {
             DialogCell cell = (DialogCell) view;
             if (cell.isPointInsideAvatar(x, y)) {
+                if (!GhostConfig.ghostPeekEnabled || SharedConfig.appLocked || cell.isBlocked()) {
+                    return false;
+                }
                 return showChatPreview(cell);
             }
         }
@@ -8420,6 +8442,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     public boolean showChatPreview(DialogCell cell) {
         final boolean isCommunityCell = cell.isDialogCommunity();
+        if (!GhostConfig.ghostPeekEnabled || SharedConfig.appLocked || cell.isBlocked()) {
+            return false;
+        }
         if (isCommunityCell) {
         //    return false;
         }
