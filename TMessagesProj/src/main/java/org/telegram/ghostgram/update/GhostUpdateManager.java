@@ -504,7 +504,13 @@ public final class GhostUpdateManager {
         if (TextUtils.isEmpty(body)) {
             return null;
         }
-        JSONObject json = new JSONObject(body);
+        JSONObject json;
+        try {
+            json = new JSONObject(body);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
         GhostUpdate update;
         if (json.has("versionCode")) {
             update = new GhostUpdate();
