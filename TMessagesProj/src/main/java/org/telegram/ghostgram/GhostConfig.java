@@ -67,6 +67,8 @@ public class GhostConfig {
 
     // ===== OTA-обновления (полный APK) =====
     public static final String DEFAULT_UPDATE_URL = "https://fgram-updates.neskam56.workers.dev/update.json";
+    // Фолбэк, если манифест на воркере устарел: последний релиз GitHub, куда CI кладёт APK.
+    public static final String GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/neskam56-del/Telegram/releases/latest";
     public static String updateManifestUrl = DEFAULT_UPDATE_URL;   // HTTPS-адрес манифеста обновления (JSON)
     public static boolean updateWifiOnly = true;                    // Скачивать обновление только по Wi-Fi
     public static long lastUpdateCheckTime = 0L;                    // Время последней проверки (для лимита 12 часов)

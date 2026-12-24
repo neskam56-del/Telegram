@@ -8,6 +8,7 @@ import android.net.NetworkInfo;
 import android.os.Build;
 import android.text.TextUtils;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.ghostgram.GhostConfig;
 import org.telegram.ghostgram.ui.GhostUpdateDialog;
@@ -250,16 +251,16 @@ public final class GhostUpdateManager {
             try {
                 String body = httpGet(url);
                 fetched = true;
-                JSONObject json = new JSONObject(body);
-                GhostUpdate update = new GhostUpdate();
-                update.versionCode = json.optInt("versionCode", 0);
-                update.versionName = json.optString("versionName", "");
-                update.apkUrl = json.optString("apkUrl", "");
-                update.sha256 = json.optString("sha256", "");
-                update.changelog = json.optString("changelog", "");
-                update.mandatory = json.optBoolean("mandatory", false);
-                if (update.versionCode > installedVersionCode() && !TextUtils.isEmpty(update.apkUrl)) {
-                    found = update;
+                found = parseUpdate(body);
+                if (found == null) {
+                    // Манифест на воркере может отставать от релизов (он обновляется руками).
+                    // Тогда берём последний релиз напрямую из GitHub Releases API — туда
+                    // APK кладёт CI вместе с sha256-digest.
+                    try {
+                        found = parseUpdate(httpGet(GhostConfig.GITHUB_LATEST_RELEASE_URL));
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -492,6 +493,88 @@ public final class GhostUpdateManager {
             dir.mkdirs();
         }
         return new File(dir, APK_FILE_NAME);
+    }
+
+    /**
+     * Разбирает либо родной манифест воркера (versionCode/versionName/apkUrl/sha256/changelog/mandatory),
+     * либо ответ GitHub Releases API (/releases/latest: tag_name, name, assets[], body).
+     * Возвращает только обновление новее установленного, иначе null.
+     */
+    private static GhostUpdate parseUpdate(String body) {
+        if (TextUtils.isEmpty(body)) {
+            return null;
+        }
+        JSONObject json = new JSONObject(body);
+        GhostUpdate update;
+        if (json.has("versionCode")) {
+            update = new GhostUpdate();
+            update.versionCode = json.optInt("versionCode", 0);
+            update.versionName = json.optString("versionName", "");
+            update.apkUrl = json.optString("apkUrl", "");
+            update.sha256 = json.optString("sha256", "");
+            update.changelog = json.optString("changelog", "");
+            update.mandatory = json.optBoolean("mandatory", false);
+        } else if (json.has("tag_name")) {
+            update = parseGithubRelease(json);
+        } else {
+            return null;
+        }
+        if (update == null || update.versionCode <= 0 || TextUtils.isEmpty(update.apkUrl)) {
+            return null;
+        }
+        return update.versionCode > installedVersionCode() ? update : null;
+    }
+
+    private static GhostUpdate parseGithubRelease(JSONObject json) {
+        String tag = json.optString("tag_name", "").trim();
+        String digits = tag.startsWith("v") || tag.startsWith("V") ? tag.substring(1) : tag;
+        int code;
+        try {
+            code = Integer.parseInt(digits);
+        } catch (Throwable e) {
+            return null;
+        }
+        String apkUrl = "";
+        String sha = "";
+        JSONArray assets = json.optJSONArray("assets");
+        if (assets != null) {
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject asset = assets.optJSONObject(i);
+                if (asset == null) {
+                    continue;
+                }
+                String name = asset.optString("name", "");
+                if (!name.toLowerCase().endsWith(".apk")) {
+                    continue;
+                }
+                apkUrl = asset.optString("browser_download_url", "");
+                String digest = asset.optString("digest", "");
+                if (digest.startsWith("sha256:")) {
+                    sha = digest.substring("sha256:".length());
+                } else {
+                    sha = asset.optString("sha256", "");
+                }
+                break;
+            }
+        }
+        if (TextUtils.isEmpty(apkUrl)) {
+            return null;
+        }
+        GhostUpdate update = new GhostUpdate();
+        update.versionCode = code;
+        // Заголовок релиза из CI: "Ghostgram 13.2.1 (73014)" -> versionName "13.2.1"
+        String name = json.optString("name", "");
+        int open = name.indexOf('(');
+        if (name.startsWith("Ghostgram ") && open > "Ghostgram ".length()) {
+            update.versionName = name.substring("Ghostgram ".length(), open).trim();
+        } else {
+            update.versionName = digits;
+        }
+        update.apkUrl = apkUrl;
+        update.sha256 = sha;
+        update.changelog = json.optString("body", "");
+        update.mandatory = false;
+        return update;
     }
 
     private static String httpGet(String url) throws IOException {
