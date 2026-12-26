@@ -671,7 +671,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         checkLayout();
         checkSystemBarColors();
-        handleIntent(getIntent(), false, savedInstanceState != null, false, null, true, true);
+        Intent initialIntent = getIntent();
+        boolean launchedFromMain = initialIntent != null && Intent.ACTION_MAIN.equals(initialIntent.getAction());
+        boolean openedFromPush = handleIntent(initialIntent, false, savedInstanceState != null, false, null, true, true);
         try {
             String os1 = Build.DISPLAY;
             String os2 = Build.USER;
@@ -870,7 +872,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         //    refreshRateController = new RefreshRateController(this);
         //}
         checkFrameMetrics();
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null && launchedFromMain && !openedFromPush) {
             maybeShowGhostLaunch();
         }
     }
@@ -893,10 +895,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (SharedConfig.passcodeHash.length() != 0
                     && (SharedConfig.appLocked || SharedConfig.isWaitingForPasscodeEnter
                     || AndroidUtilities.needShowPasscode(false))) {
-                return;
-            }
-            Intent intent = getIntent();
-            if (intent == null || !Intent.ACTION_MAIN.equals(intent.getAction())) {
                 return;
             }
             org.telegram.ui.ghost.GhostLaunchView.showOnce(this, () -> {
