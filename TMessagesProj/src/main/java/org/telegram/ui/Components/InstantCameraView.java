@@ -249,20 +249,20 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     "       vec2 puv = (floor(vTextureCoord * grid) + 0.5) / grid;\n" +
                     "       masked = texture2D(sTexture, puv).rgb;\n" +
                     "   } else {\n" +
-                    "       vec2 step = vec2(0.018, 0.018);\n" +
+                    "       vec2 blurStep = vec2(0.018, 0.018);\n" +
                     "       vec3 sum = orig.rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, -step.y)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -step.y)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x, -step.y)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, 0.0)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x, 0.0)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, step.y)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, step.y)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x, step.y)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x * 2.0, 0.0)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x * 2.0, 0.0)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -step.y * 2.0)).rgb;\n" +
-                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, step.y * 2.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-blurStep.x, -blurStep.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -blurStep.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(blurStep.x, -blurStep.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-blurStep.x, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(blurStep.x, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-blurStep.x, blurStep.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, blurStep.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(blurStep.x, blurStep.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-blurStep.x * 2.0, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(blurStep.x * 2.0, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -blurStep.y * 2.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, blurStep.y * 2.0)).rgb;\n" +
                     "       masked = sum / 13.0;\n" +
                     "   }\n" +
                     "   float alpha = 1.0 - smoothstep(0.65, 1.0, dist2);\n" +
@@ -3762,20 +3762,20 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             "       vec2 puv = (floor(uv * grid) + 0.5) / grid;\n" +
             "       masked = texture2D(tex, puv).rgb;\n" +
             "   } else {\n" +
-            "       vec2 step = vec2(0.018, 0.018);\n" +
+            "       vec2 blurStep = vec2(0.018, 0.018);\n" +
             "       vec3 sum = orig;\n" +
-            "       sum += texture2D(tex, uv + vec2(-step.x, -step.y)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(0.0, -step.y)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(step.x, -step.y)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(-step.x, 0.0)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(step.x, 0.0)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(-step.x, step.y)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(0.0, step.y)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(step.x, step.y)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(-step.x * 2.0, 0.0)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(step.x * 2.0, 0.0)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(0.0, -step.y * 2.0)).rgb;\n" +
-            "       sum += texture2D(tex, uv + vec2(0.0, step.y * 2.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-blurStep.x, -blurStep.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, -blurStep.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(blurStep.x, -blurStep.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-blurStep.x, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(blurStep.x, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-blurStep.x, blurStep.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, blurStep.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(blurStep.x, blurStep.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-blurStep.x * 2.0, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(blurStep.x * 2.0, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, -blurStep.y * 2.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, blurStep.y * 2.0)).rgb;\n" +
             "       masked = sum / 13.0;\n" +
             "   }\n" +
             "   float alpha = 1.0 - smoothstep(0.65, 1.0, dist2);\n" +

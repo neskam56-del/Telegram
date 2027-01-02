@@ -513,7 +513,7 @@ final class RoundVideoCameraController {
             }
             SurfaceTexture previewTexture = previewView.getSurfaceTexture();
             if (previewTexture == null) return;
-            if (dualActiveMode) {
+            if (dualActiveMode || true) {
                 int glPreviewSize = Math.max(
                         1,
                         Math.min(
@@ -563,7 +563,7 @@ final class RoundVideoCameraController {
     }
 
     private void createRecordingPipeline() throws IOException {
-        glPreviewEnabled = dualActiveMode;
+        glPreviewEnabled = true;
         // Later segments keep the first segment's encoder configuration: a different frame rate
         // can change the SPS, which cannot be appended to the same MP4 track.
         recorder = new RoundVideoCodecRecorder(
