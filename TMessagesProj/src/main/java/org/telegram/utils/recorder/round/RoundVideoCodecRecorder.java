@@ -403,6 +403,12 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                         buffer,
                         Math.min(buffer.remaining(), AUDIO_BYTES_PER_INPUT)
                 );
+                if (bytesRead > 0 && org.telegram.ghostgram.voice.VoiceChangerDSP.isEnabled()) {
+                    buffer.limit(bytesRead);
+                    buffer.position(0);
+                    org.telegram.ghostgram.voice.VoiceChangerDSP.processByteBuffer(buffer, bytesRead, AUDIO_SAMPLE_RATE, 1);
+                    buffer.position(0);
+                }
                 if (bytesRead <= 0) {
                     if (bytesRead < 0) {
                         audioReadErrors++;

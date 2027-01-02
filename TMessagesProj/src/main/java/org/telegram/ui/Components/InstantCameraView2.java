@@ -79,6 +79,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final LinearLayout buttonsLayout;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
+    private final FlashViews.ImageViewInvertable maskButton;
+    private final FlashViews.ImageViewInvertable voiceButton;
     private final ImageView muteImageView;
     private final FlashViews flashViews;
     private final int[] screenPosition = new int[2];
@@ -256,6 +258,26 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
         flashButton.setOnClickListener(view -> toggleFlash());
 
+        maskButton = new FlashViews.ImageViewInvertable(context);
+        maskButton.setScaleType(ImageView.ScaleType.CENTER);
+        maskButton.setImageResource(R.drawable.menu_face);
+        buttonsLayout.addView(maskButton, LayoutHelper.createLinear(44, 44));
+        maskButton.setOnClickListener(view -> {
+            org.telegram.ghostgram.camera.CameraMaskHelper.cycleMode();
+            updateMaskIcon();
+        });
+        updateMaskIcon();
+
+        voiceButton = new FlashViews.ImageViewInvertable(context);
+        voiceButton.setScaleType(ImageView.ScaleType.CENTER);
+        voiceButton.setImageResource(R.drawable.msg_voice_unmuted);
+        buttonsLayout.addView(voiceButton, LayoutHelper.createLinear(44, 44));
+        voiceButton.setOnClickListener(view -> {
+            org.telegram.ghostgram.voice.VoiceChangerDSP.cyclePreset();
+            updateVoiceIcon();
+        });
+        updateVoiceIcon();
+
         buttonIconSize = dp(isNewDesign ? 24 : 28);
         switchCameraDrawable = new RLottieDrawable(
                 R.raw.roundcamera_flip,
@@ -270,9 +292,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (!isNewDesign) {
             flashViews.add(switchCameraButton);
             flashViews.add(flashButton);
+            flashViews.add(maskButton);
+            flashViews.add(voiceButton);
         } else if (resourcesProvider != null && !resourcesProvider.isDark()) {
             switchCameraButton.setInvert(0.6f);
             flashButton.setInvert(0.6f);
+            maskButton.setInvert(0.6f);
+            voiceButton.setInvert(0.6f);
         }
 
         muteImageView = new ImageView(context);
@@ -1005,6 +1031,26 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             }
             flashButton.setImageDrawable(flashOnDrawable);
         }
+    }
+
+    private void updateVoiceIcon() {
+        if (voiceButton == null) {
+            return;
+        }
+        boolean enabled = org.telegram.ghostgram.voice.VoiceChangerDSP.isEnabled();
+        voiceButton.setAlpha(enabled ? 1.0f : 0.65f);
+        voiceButton.setColorFilter(enabled ? new android.graphics.PorterDuffColorFilter(0xFF3390EC, android.graphics.PorterDuff.Mode.SRC_IN) : null);
+        voiceButton.setContentDescription(org.telegram.ghostgram.voice.VoiceChangerDSP.getPresetName());
+    }
+
+    private void updateMaskIcon() {
+        if (maskButton == null) {
+            return;
+        }
+        int mode = org.telegram.ghostgram.GhostConfig.cameraMaskMode;
+        maskButton.setAlpha(mode == 0 ? 0.65f : 1.0f);
+        maskButton.setColorFilter(mode == 0 ? null : new android.graphics.PorterDuffColorFilter(0xFF3390EC, android.graphics.PorterDuff.Mode.SRC_IN));
+        maskButton.setContentDescription(org.telegram.ghostgram.camera.CameraMaskHelper.getModeName());
     }
 
     private void updateButtons() {

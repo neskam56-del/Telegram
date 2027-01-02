@@ -166,6 +166,7 @@ public class VoIPFragment implements
     private VoIpSwitchLayout bottomMuteBtn;
     private VoIPToggleButton bottomEndCallBtn;
     private VoIPToggleButton bottomVoiceBtn;
+    private VoIPToggleButton bottomMaskBtn;
     private final VoIPBackgroundProvider backgroundProvider = new VoIPBackgroundProvider();
 
     private ViewGroup fragmentView;
@@ -1075,6 +1076,13 @@ public class VoIPFragment implements
         bottomVoiceBtn.setData(R.drawable.calls_unmute, Color.WHITE, 0xFF3390EC, voicePresetName(), false, false);
         bottomVoiceBtn.setOnClickListener(v -> showVoicePresetDialog());
         bottomVoiceBtn.setVisibility(View.GONE);
+        bottomMaskBtn = new VoIPToggleButton(context, 52f);
+        updateMaskButton(false);
+        bottomMaskBtn.setOnClickListener(v -> {
+            org.telegram.ghostgram.camera.CameraMaskHelper.cycleMode();
+            updateMaskButton(true);
+        });
+        bottomMaskBtn.setVisibility(View.GONE);
         int startDelay = 150;
         bottomSpeakerBtn.setTranslationY(AndroidUtilities.dp(100));
         bottomSpeakerBtn.setScaleX(0f);
@@ -1096,11 +1104,16 @@ public class VoIPFragment implements
         bottomVoiceBtn.setScaleX(0f);
         bottomVoiceBtn.setScaleY(0f);
         bottomVoiceBtn.animate().setStartDelay(startDelay + 40).translationY(0).scaleY(1f).scaleX(1f).setDuration(250).start();
+        bottomMaskBtn.setTranslationY(AndroidUtilities.dp(100));
+        bottomMaskBtn.setScaleX(0f);
+        bottomMaskBtn.setScaleY(0f);
+        bottomMaskBtn.animate().setStartDelay(startDelay + 44).translationY(0).scaleY(1f).scaleX(1f).setDuration(250).start();
 
         buttonsLayout.addView(bottomSpeakerBtn);
         buttonsLayout.addView(bottomVideoBtn);
         buttonsLayout.addView(bottomMuteBtn);
         buttonsLayout.addView(bottomVoiceBtn);
+        buttonsLayout.addView(bottomMaskBtn);
         buttonsLayout.addView(bottomEndCallBtn);
 
         acceptDeclineView = new AcceptDeclineView(context);
@@ -1308,6 +1321,7 @@ public class VoIPFragment implements
         bottomMuteBtn.setVisibility(View.VISIBLE);
         bottomVideoBtn.setVisibility(View.VISIBLE);
         bottomVoiceBtn.setVisibility(View.GONE);
+        bottomMaskBtn.setVisibility(View.GONE);
         bottomEndCallBtn.setAlpha(0f);
         bottomSpeakerBtn.setAlpha(0f);
         bottomMuteBtn.setAlpha(0f);
@@ -1379,6 +1393,16 @@ public class VoIPFragment implements
             bottomMuteBtn.animate().setStartDelay(0).translationY(0f).setInterpolator(new LinearInterpolator()).translationX(0f).setDuration(halfDuration).start();
             bottomVideoBtn.animate().setStartDelay(0).translationY(0f).setInterpolator(new LinearInterpolator()).translationX(0f).setDuration(halfDuration).start();
         }, totalDuration / 3);
+    }
+
+    private void updateMaskButton(boolean animated) {
+        if (bottomMaskBtn == null) {
+            return;
+        }
+        int mode = org.telegram.ghostgram.GhostConfig.cameraMaskMode;
+        int bgColor = mode == 0 ? 0x40FFFFFF : 0xFF3390EC;
+        String label = mode == 0 ? "Маска" : (mode == 1 ? "Размытие" : "Пиксели");
+        bottomMaskBtn.setData(R.drawable.menu_face, Color.WHITE, bgColor, label, false, animated);
     }
 
     private String voicePresetName() {
@@ -2664,6 +2688,7 @@ public class VoIPFragment implements
             bottomMuteBtn.setVisibility(View.GONE);
             bottomEndCallBtn.setVisibility(View.GONE);
             bottomVoiceBtn.setVisibility(View.GONE);
+            bottomMaskBtn.setVisibility(View.GONE);
             return;
         }
 
@@ -2687,6 +2712,7 @@ public class VoIPFragment implements
             }
             bottomEndCallBtn.setVisibility(View.GONE);
             bottomVoiceBtn.setVisibility(View.GONE);
+            bottomMaskBtn.setVisibility(View.GONE);
         } else {
             if (instance == null) {
                 return;
@@ -2705,6 +2731,8 @@ public class VoIPFragment implements
             setVideoAction(bottomVideoBtn, service, false);
             setMicrohoneAction(bottomMuteBtn, service, animated);
             bottomVoiceBtn.setVisibility(View.VISIBLE);
+            bottomMaskBtn.setVisibility(currentUserIsVideo && !service.isScreencast() ? View.VISIBLE : View.GONE);
+            updateMaskButton(animated);
 
             bottomEndCallBtn.setData(R.drawable.calls_decline, Color.WHITE, 0xFFF01D2C, LocaleController.getString(R.string.VoipEndCall2), false, animated);
             bottomEndCallBtn.setOnClickListener(view -> {

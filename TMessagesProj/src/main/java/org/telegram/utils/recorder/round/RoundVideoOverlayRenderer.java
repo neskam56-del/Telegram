@@ -86,8 +86,39 @@ final class RoundVideoOverlayRenderer {
             "uniform samplerExternalOES sTexture;\n" +
             "uniform sampler2D bTexture;\n" +
             "uniform sampler2D mTexture;\n" +
+            "uniform int uMaskMode;\n" +
+            "vec3 applyFaceMask(vec3 orig, vec2 uv, vec2 screenUv) {\n" +
+            "    if (uMaskMode == 0) return orig;\n" +
+            "    vec2 d = (screenUv - vec2(0.5, 0.46)) / vec2(0.24, 0.30);\n" +
+            "    float dist2 = dot(d, d);\n" +
+            "    if (dist2 > 1.0) return orig;\n" +
+            "    vec3 masked;\n" +
+            "    if (uMaskMode == 2) {\n" +
+            "        vec2 grid = vec2(22.0, 22.0);\n" +
+            "        vec2 puv = (floor(uv * grid) + 0.5) / grid;\n" +
+            "        masked = texture2D(sTexture, puv).rgb;\n" +
+            "    } else {\n" +
+            "        vec2 step = vec2(0.018, 0.018);\n" +
+            "        vec3 sum = orig;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(-step.x, -step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(0.0, -step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(step.x, -step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(-step.x, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(step.x, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(-step.x, step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(0.0, step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(step.x, step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(-step.x * 2.0, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(step.x * 2.0, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(0.0, -step.y * 2.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, uv + vec2(0.0, step.y * 2.0)).rgb;\n" +
+            "        masked = sum / 13.0;\n" +
+            "    }\n" +
+            "    float alpha = 1.0 - smoothstep(0.65, 1.0, dist2);\n" +
+            "    return mix(orig, masked, alpha);\n" +
+            "}\n" +
             "void main() {\n" +
-            "    vec3 sharp = texture2D(sTexture, vTextureCoord).rgb;\n" +
+            "    vec3 sharp = applyFaceMask(texture2D(sTexture, vTextureCoord).rgb, vTextureCoord, vScreenTextureCoord);\n" +
             "    vec3 blurred = texture2D(bTexture, vScreenTextureCoord).rgb * 0.25;\n" +
             "    float mask = texture2D(mTexture, vScreenTextureCoord).a;\n" +
             "    gl_FragColor = vec4(mix(blurred, sharp, mask), 1.0);\n" +
@@ -109,9 +140,45 @@ final class RoundVideoOverlayRenderer {
             "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float;\n" +
             "varying vec2 vTextureCoord;\n" +
+            "varying vec2 vScreenTextureCoord;\n" +
             "uniform samplerExternalOES sTexture;\n" +
+            "uniform int uMaskMode;\n" +
             "void main() {\n" +
-            "    gl_FragColor = texture2D(sTexture, vTextureCoord);\n" +
+            "    vec4 orig = texture2D(sTexture, vTextureCoord);\n" +
+            "    if (uMaskMode == 0) {\n" +
+            "        gl_FragColor = orig;\n" +
+            "        return;\n" +
+            "    }\n" +
+            "    vec2 d = (vScreenTextureCoord - vec2(0.5, 0.46)) / vec2(0.24, 0.30);\n" +
+            "    float dist2 = dot(d, d);\n" +
+            "    if (dist2 > 1.0) {\n" +
+            "        gl_FragColor = orig;\n" +
+            "        return;\n" +
+            "    }\n" +
+            "    vec3 masked;\n" +
+            "    if (uMaskMode == 2) {\n" +
+            "        vec2 grid = vec2(22.0, 22.0);\n" +
+            "        vec2 puv = (floor(vTextureCoord * grid) + 0.5) / grid;\n" +
+            "        masked = texture2D(sTexture, puv).rgb;\n" +
+            "    } else {\n" +
+            "        vec2 step = vec2(0.018, 0.018);\n" +
+            "        vec3 sum = orig.rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, -step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(step.x, -step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(step.x, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(0.0, step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(step.x, step.y)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(-step.x * 2.0, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(step.x * 2.0, 0.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -step.y * 2.0)).rgb;\n" +
+            "        sum += texture2D(sTexture, vTextureCoord + vec2(0.0, step.y * 2.0)).rgb;\n" +
+            "        masked = sum / 13.0;\n" +
+            "    }\n" +
+            "    float alpha = 1.0 - smoothstep(0.65, 1.0, dist2);\n" +
+            "    gl_FragColor = vec4(mix(orig.rgb, masked, alpha), orig.a);\n" +
             "}\n";
 
     private static final String COPY_FRAGMENT_SHADER =
@@ -815,6 +882,9 @@ final class RoundVideoOverlayRenderer {
                 selectedTextureBuffer
         );
         GLES20.glUniformMatrix4fv(program.textureMatrixHandle, 1, false, textureMatrix, 0);
+        if (program.maskModeHandle >= 0) {
+            GLES20.glUniform1i(program.maskModeHandle, org.telegram.ghostgram.GhostConfig.cameraMaskMode);
+        }
     }
 
     private void bindProgram(Program program, int textureOffset, int vertexOffset) {
@@ -1262,10 +1332,12 @@ final class RoundVideoOverlayRenderer {
 
     private static class CameraProgram extends Program {
         final int textureMatrixHandle;
+        final int maskModeHandle;
 
         CameraProgram(String fragmentShaderSource) {
             super(CAMERA_VERTEX_SHADER, fragmentShaderSource);
             textureMatrixHandle = GLES20.glGetUniformLocation(program, "uTextureMatrix");
+            maskModeHandle = GLES20.glGetUniformLocation(program, "uMaskMode");
         }
     }
 

@@ -11,6 +11,8 @@ import android.os.HandlerThread;
 import android.view.Display;
 import android.view.WindowManager;
 
+import org.telegram.ghostgram.GhostConfig;
+import org.telegram.ghostgram.camera.CameraMaskHelper;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
@@ -48,6 +50,7 @@ public class VideoCapturerDevice {
 
     private static VideoCapturerDevice[] instance = new VideoCapturerDevice[2];
     private CapturerObserver nativeCapturerObserver;
+    private final CameraMaskHelper cameraMaskHelper = new CameraMaskHelper();
 
     public VideoCapturerDevice(boolean screencast) {
         if (Build.VERSION.SDK_INT < 18) {
@@ -232,7 +235,38 @@ public class VideoCapturerDevice {
                             return;
                         }
                         nativeCapturerObserver = nativeGetJavaVideoCapturerObserver(nativePtr);
-                        videoCapturer.initialize(videoCapturerSurfaceTextureHelper, ApplicationLoader.applicationContext, nativeCapturerObserver);
+                        CapturerObserver observer = new CapturerObserver() {
+                            @Override
+                            public void onCapturerStarted(boolean success) {
+                                if (nativeCapturerObserver != null) {
+                                    nativeCapturerObserver.onCapturerStarted(success);
+                                }
+                            }
+
+                            @Override
+                            public void onCapturerStopped() {
+                                if (nativeCapturerObserver != null) {
+                                    nativeCapturerObserver.onCapturerStopped();
+                                }
+                            }
+
+                            @Override
+                            public void onFrameCaptured(org.webrtc.VideoFrame frame) {
+                                if (nativeCapturerObserver == null) {
+                                    return;
+                                }
+                                if (GhostConfig.cameraMaskMode != CameraMaskHelper.MODE_OFF) {
+                                    org.webrtc.VideoFrame masked = cameraMaskHelper.processVideoFrame(frame);
+                                    if (masked != null) {
+                                        nativeCapturerObserver.onFrameCaptured(masked);
+                                        masked.release();
+                                        return;
+                                    }
+                                }
+                                nativeCapturerObserver.onFrameCaptured(frame);
+                            }
+                        };
+                        videoCapturer.initialize(videoCapturerSurfaceTextureHelper, ApplicationLoader.applicationContext, observer);
                         FileLog.d("VideoCapturerDevice init(" + ptr + "): videoCapturer.startCapture CAMERA");
                         videoCapturer.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS);
                     });

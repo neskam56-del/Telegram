@@ -138,6 +138,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     private RectF rect;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
+    private final FlashViews.ImageViewInvertable maskButton;
+    private final FlashViews.ImageViewInvertable voiceButton;
     private final FlashViews flashViews;
     private RLottieDrawable flashOnDrawable, flashOffDrawable;
     private RLottieDrawable switchCameraDrawable;
@@ -215,18 +217,56 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     "attribute vec4 aPosition;\n" +
                     "attribute vec4 aTextureCoord;\n" +
                     "varying vec2 vTextureCoord;\n" +
+                    "varying vec2 vScreenCoord;\n" +
                     "void main() {\n" +
                     "   gl_Position = uMVPMatrix * aPosition;\n" +
                     "   vTextureCoord = (uSTMatrix * aTextureCoord).xy;\n" +
+                    "   vScreenCoord = aPosition.xy * 0.5 + 0.5;\n" +
                     "}\n";
 
     private static final String FRAGMENT_SCREEN_SHADER =
             "#extension GL_OES_EGL_image_external : require\n" +
-                    "precision lowp float;\n" +
+                    "precision mediump float;\n" +
                     "varying vec2 vTextureCoord;\n" +
+                    "varying vec2 vScreenCoord;\n" +
                     "uniform samplerExternalOES sTexture;\n" +
+                    "uniform int uMaskMode;\n" +
                     "void main() {\n" +
-                    "   gl_FragColor = texture2D(sTexture, vTextureCoord);\n" +
+                    "   vec4 orig = texture2D(sTexture, vTextureCoord);\n" +
+                    "   if (uMaskMode == 0) {\n" +
+                    "       gl_FragColor = orig;\n" +
+                    "       return;\n" +
+                    "   }\n" +
+                    "   vec2 d = (vScreenCoord - vec2(0.5, 0.46)) / vec2(0.24, 0.30);\n" +
+                    "   float dist2 = dot(d, d);\n" +
+                    "   if (dist2 > 1.0) {\n" +
+                    "       gl_FragColor = orig;\n" +
+                    "       return;\n" +
+                    "   }\n" +
+                    "   vec3 masked;\n" +
+                    "   if (uMaskMode == 2) {\n" +
+                    "       vec2 grid = vec2(22.0, 22.0);\n" +
+                    "       vec2 puv = (floor(vTextureCoord * grid) + 0.5) / grid;\n" +
+                    "       masked = texture2D(sTexture, puv).rgb;\n" +
+                    "   } else {\n" +
+                    "       vec2 step = vec2(0.018, 0.018);\n" +
+                    "       vec3 sum = orig.rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, -step.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -step.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x, -step.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x, step.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, step.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x, step.y)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(-step.x * 2.0, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(step.x * 2.0, 0.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, -step.y * 2.0)).rgb;\n" +
+                    "       sum += texture2D(sTexture, vTextureCoord + vec2(0.0, step.y * 2.0)).rgb;\n" +
+                    "       masked = sum / 13.0;\n" +
+                    "   }\n" +
+                    "   float alpha = 1.0 - smoothstep(0.65, 1.0, dist2);\n" +
+                    "   gl_FragColor = vec4(mix(orig.rgb, masked, alpha), orig.a);\n" +
                     "}\n";
 
     private FloatBuffer vertexBuffer;
@@ -397,12 +437,36 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         });
         updateFlash();
 
+        maskButton = new FlashViews.ImageViewInvertable(context);
+        maskButton.setScaleType(ImageView.ScaleType.CENTER);
+        maskButton.setImageResource(R.drawable.menu_face);
+        buttonsLayout.addView(maskButton, LayoutHelper.createLinear(44, 44));
+        maskButton.setOnClickListener(v -> {
+            org.telegram.ghostgram.camera.CameraMaskHelper.cycleMode();
+            updateMaskIcon();
+        });
+        updateMaskIcon();
+
+        voiceButton = new FlashViews.ImageViewInvertable(context);
+        voiceButton.setScaleType(ImageView.ScaleType.CENTER);
+        voiceButton.setImageResource(R.drawable.msg_voice_unmuted);
+        buttonsLayout.addView(voiceButton, LayoutHelper.createLinear(44, 44));
+        voiceButton.setOnClickListener(v -> {
+            org.telegram.ghostgram.voice.VoiceChangerDSP.cyclePreset();
+            updateVoiceIcon();
+        });
+        updateVoiceIcon();
+
         if (!isNewDesign) {
             flashViews.add(switchCameraButton);
             flashViews.add(flashButton);
+            flashViews.add(maskButton);
+            flashViews.add(voiceButton);
         } else if (!resourcesProvider.isDark()) {
             switchCameraButton.setInvert(0.6f);
             flashButton.setInvert(0.6f);
+            maskButton.setInvert(0.6f);
+            voiceButton.setInvert(0.6f);
         }
 
         muteImageView = new ImageView(context);
@@ -447,6 +511,26 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     private Boolean wasFlashing;
     private boolean flashing;
     private boolean frontFlashing;
+    private void updateVoiceIcon() {
+        if (voiceButton == null) {
+            return;
+        }
+        boolean enabled = org.telegram.ghostgram.voice.VoiceChangerDSP.isEnabled();
+        voiceButton.setAlpha(enabled ? 1.0f : 0.65f);
+        voiceButton.setColorFilter(enabled ? new android.graphics.PorterDuffColorFilter(0xFF3390EC, android.graphics.PorterDuff.Mode.SRC_IN) : null);
+        voiceButton.setContentDescription(org.telegram.ghostgram.voice.VoiceChangerDSP.getPresetName());
+    }
+
+    private void updateMaskIcon() {
+        if (maskButton == null) {
+            return;
+        }
+        int mode = org.telegram.ghostgram.GhostConfig.cameraMaskMode;
+        maskButton.setAlpha(mode == 0 ? 0.65f : 1.0f);
+        maskButton.setColorFilter(mode == 0 ? null : new android.graphics.PorterDuffColorFilter(0xFF3390EC, android.graphics.PorterDuff.Mode.SRC_IN));
+        maskButton.setContentDescription(org.telegram.ghostgram.camera.CameraMaskHelper.getModeName());
+    }
+
     private void updateFlash() {
         final boolean shouldFrontFlash = flashing && recording && isFrontface;
         if (frontFlashing != shouldFrontFlash) {
@@ -1541,6 +1625,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         private int textureMatrixHandle;
         private int positionHandle;
         private int textureHandle;
+        private int maskModeHandle = -1;
 
         private boolean recording;
 
@@ -1719,6 +1804,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     textureHandle = GLES20.glGetAttribLocation(drawProgram, "aTextureCoord");
                     vertexMatrixHandle = GLES20.glGetUniformLocation(drawProgram, "uMVPMatrix");
                     textureMatrixHandle = GLES20.glGetUniformLocation(drawProgram, "uSTMatrix");
+                    maskModeHandle = GLES20.glGetUniformLocation(drawProgram, "uMaskMode");
                 }
             } else {
                 if (BuildVars.LOGS_ENABLED) {
@@ -1894,6 +1980,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
             GLES20.glUniformMatrix4fv(textureMatrixHandle, 1, false, mSTMatrix, 0);
             GLES20.glUniformMatrix4fv(vertexMatrixHandle, 1, false, mMVPMatrix, 0);
+            if (maskModeHandle >= 0) {
+                GLES20.glUniform1i(maskModeHandle, org.telegram.ghostgram.GhostConfig.cameraMaskMode);
+            }
 
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
@@ -2249,6 +2338,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         private int previewSizeHandle;
         private int texelSizeHandle;
         private int alphaHandle;
+        private int maskModeHandle = -1;
         private int zeroTimeStamps;
         private Integer lastCameraId = 0;
         private InstantCameraVideoEncoderOverlayHelper overlayHelper;
@@ -2306,6 +2396,12 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                         ByteBuffer byteBuffer = buffer.buffer[a];
                         byteBuffer.rewind();
                         readResult = audioRecorder.read(byteBuffer, 2048);
+                        if (readResult > 0 && org.telegram.ghostgram.voice.VoiceChangerDSP.isEnabled()) {
+                            byteBuffer.limit(readResult);
+                            byteBuffer.position(0);
+                            org.telegram.ghostgram.voice.VoiceChangerDSP.processByteBuffer(byteBuffer, readResult, audioSampleRate, 1);
+                            byteBuffer.position(0);
+                        }
                         if (readResult > 0 && a % 2 == 0) {
                             byteBuffer.limit(readResult);
                             double s = 0;
@@ -2697,6 +2793,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             GLES20.glUniformMatrix4fv(vertexMatrixHandle, 1, false, mMVPMatrix, 0);
 
             GLES20.glUniform2f(resolutionHandle, videoWidth, videoHeight);
+            if (maskModeHandle >= 0) {
+                GLES20.glUniform1i(maskModeHandle, org.telegram.ghostgram.GhostConfig.cameraMaskMode);
+            }
 
             if (oldCameraTexture[0] != 0 && oldTextureBuffer != null && !bothCameras) {
                 if (!blendEnabled) {
@@ -3426,6 +3525,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     vertexMatrixHandle = GLES20.glGetUniformLocation(drawProgram, "uMVPMatrix");
                     textureMatrixHandle = GLES20.glGetUniformLocation(drawProgram, "uSTMatrix");
                     texelSizeHandle = GLES20.glGetUniformLocation(drawProgram, "texelSize");
+                    maskModeHandle = GLES20.glGetUniformLocation(drawProgram, "uMaskMode");
                 }
             }
         }
@@ -3648,6 +3748,40 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
         }
     }
 
+    private static final String MASK_GLSL_FUNC =
+            "uniform int uMaskMode;\n" +
+            "varying vec2 vScreenCoord;\n" +
+            "vec3 applyFaceMask(samplerExternalOES tex, vec3 orig, vec2 uv, vec2 screenUv) {\n" +
+            "   if (uMaskMode == 0) return orig;\n" +
+            "   vec2 d = (screenUv - vec2(0.5, 0.46)) / vec2(0.24, 0.30);\n" +
+            "   float dist2 = dot(d, d);\n" +
+            "   if (dist2 > 1.0) return orig;\n" +
+            "   vec3 masked;\n" +
+            "   if (uMaskMode == 2) {\n" +
+            "       vec2 grid = vec2(22.0, 22.0);\n" +
+            "       vec2 puv = (floor(uv * grid) + 0.5) / grid;\n" +
+            "       masked = texture2D(tex, puv).rgb;\n" +
+            "   } else {\n" +
+            "       vec2 step = vec2(0.018, 0.018);\n" +
+            "       vec3 sum = orig;\n" +
+            "       sum += texture2D(tex, uv + vec2(-step.x, -step.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, -step.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(step.x, -step.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-step.x, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(step.x, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-step.x, step.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, step.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(step.x, step.y)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(-step.x * 2.0, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(step.x * 2.0, 0.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, -step.y * 2.0)).rgb;\n" +
+            "       sum += texture2D(tex, uv + vec2(0.0, step.y * 2.0)).rgb;\n" +
+            "       masked = sum / 13.0;\n" +
+            "   }\n" +
+            "   float alpha = 1.0 - smoothstep(0.65, 1.0, dist2);\n" +
+            "   return mix(orig, masked, alpha);\n" +
+            "}\n";
+
     private String createFragmentShader(Size previewSize) {
         if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < MessagesController.getInstance(currentAccount).roundVideoSize) {
             return "#extension GL_OES_EGL_image_external : require\n" +
@@ -3657,13 +3791,15 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     "uniform vec2 preview;\n" +
                     "uniform vec2 resolution;\n" +
                     "uniform samplerExternalOES sTexture;\n" +
+                    MASK_GLSL_FUNC +
                     "void main() {\n" +
                     "   vec4 textColor = texture2D(sTexture, vTextureCoord);\n" +
+                    "   vec3 maskedColor = applyFaceMask(sTexture, textColor.rgb, vTextureCoord, vScreenCoord);\n" +
                     "   vec2 coord = resolution * 0.5;\n" +
                     "   float radius = 0.51 * resolution.x;\n" +
                     "   float d = length(coord - gl_FragCoord.xy) - radius;\n" +
                     "   float t = clamp(d, 0.0, 1.0);\n" +
-                    "   vec3 color = mix(textColor.rgb, vec3(1, 1, 1), t);\n" +
+                    "   vec3 color = mix(maskedColor, vec3(1, 1, 1), t);\n" +
                     "   gl_FragColor = vec4(color * alpha, alpha);\n" +
                     "}\n";
         }
@@ -3676,6 +3812,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 "uniform float alpha;\n" +
 
                 "uniform samplerExternalOES sTexture;\n" +
+                MASK_GLSL_FUNC +
                 "void main() {\n" +
                 "   vec2 coord = resolution * 0.5;\n" +
                 "   float radius = 0.51 * resolution.x;\n" +
@@ -3697,7 +3834,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
                 "       vec4 x1 = mix(tl, tr, frac.x);\n" +
                 "       vec4 x2 = mix(bl, br, frac.x);\n" +
-                "       gl_FragColor = mix(x1, x2, frac.y) * alpha;" +
+                "       vec4 res = mix(x1, x2, frac.y);\n" +
+                "       res.rgb = applyFaceMask(sTexture, res.rgb, vTextureCoord, vScreenCoord);\n" +
+                "       gl_FragColor = res * alpha;" +
                 "   } else {\n" +
                 "       gl_FragColor = vec4(1, 1, 1, alpha);\n" +
                 "   }\n" +
@@ -3713,9 +3852,11 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                     "uniform vec2 preview;\n" +
                     "uniform vec2 resolution;\n" +
                     "uniform samplerExternalOES sTexture;\n" +
+                    MASK_GLSL_FUNC +
                     "void main() {\n" +
                     "   vec4 textColor = texture2D(sTexture, vTextureCoord);\n" +
-                    "   gl_FragColor = vec4(textColor.rgb * alpha, alpha);\n" +
+                    "   vec3 maskedColor = applyFaceMask(sTexture, textColor.rgb, vTextureCoord, vScreenCoord);\n" +
+                    "   gl_FragColor = vec4(maskedColor * alpha, alpha);\n" +
                     "}\n";
         }
         return "#extension GL_OES_EGL_image_external : require\n" +
@@ -3726,6 +3867,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 "uniform float alpha;\n" +
 
                 "uniform samplerExternalOES sTexture;\n" +
+                MASK_GLSL_FUNC +
                 "void main() {\n" +
                 "   vec2 c_textureSize = preview;\n" +
                 "   vec2 c_onePixel = (1.0 / c_textureSize);\n" +
@@ -3739,7 +3881,9 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 "   vec4 br = texture2D(sTexture, pixel + vec2(c_onePixel.x, c_onePixel.y));\n" +
                 "   vec4 x1 = mix(tl, tr, frac.x);\n" +
                 "   vec4 x2 = mix(bl, br, frac.x);\n" +
-                "   gl_FragColor = mix(x1, x2, frac.y) * alpha;\n" +
+                "   vec4 res = mix(x1, x2, frac.y);\n" +
+                "   res.rgb = applyFaceMask(sTexture, res.rgb, vTextureCoord, vScreenCoord);\n" +
+                "   gl_FragColor = res * alpha;\n" +
                 "}\n";
     }
 
