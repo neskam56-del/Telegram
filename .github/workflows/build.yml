@@ -29,6 +29,20 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
+      - name: Install ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache
+          ccache -M 2G
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
       - name: Cache native build (.cxx)
         uses: actions/cache@v4
         with:
@@ -89,7 +103,8 @@ jobs:
           chmod +x gradlew
           # Только afat release; abiFilters "arm64-v8a" уже задан во flavour afat
           # (TMessagesProj_App/build.gradle), x86/x86_64/armeabi-v7a не компилируются.
-          ./gradlew :TMessagesProj_App:assembleAfatRelease -x test --stacktrace --max-workers=4
+          ./gradlew :TMessagesProj_App:assembleAfatRelease -PuseCcache -x test --stacktrace --max-workers=4
+          ccache -s
 
       - name: Prepare release APK
         run: |
